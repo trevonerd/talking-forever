@@ -257,6 +257,27 @@ class SessionTests(unittest.TestCase):
             stream.return_value.close.assert_called_once()
             self.assertIsNone(self.s.trigger)
 
+    def test_desktop_test_detects_voice_without_submitting_or_queueing_it(self):
+        app=App.__new__(App)
+        app.session=self.s
+        app.active_draft=app.opening_chat=app.deferred_hwnd=None
+        self.s.ready=False
+        self.s.read_draft=Mock(side_effect=AssertionError("test read game input"))
+        with patch("session.sd.RawInputStream") as stream,patch.object(self.s,"submit",side_effect=AssertionError("test submitted audio")):
+            app.manual_toggle()
+            self.assertEqual(self.s.state(),"testing")
+            self.s.seg.has_voice=Mock(return_value=True)
+            callback=stream.call_args.kwargs["callback"]
+            for _ in range(4):
+                callback(bytes(960),480,None,Mock(input_overflow=False))
+            self.assertFalse(self.s.update())
+            self.assertGreater(self.s.voice_until,self.s.clock())
+            app.manual_toggle()
+            self.assertIsNone(self.s.stream)
+            self.assertFalse(self.s.drafts)
+            self.assertEqual(self.s.pending,0)
+            self.s.engine.recognize.assert_not_called()
+
 class AddonTests(unittest.TestCase):
     def setUp(self):
         self.lua=l=LuaRuntime()
@@ -274,6 +295,12 @@ class AddonTests(unittest.TestCase):
         function box:SetChannelTarget(c) self.ch=c end; function box:UpdateHeader() end
         function box:HasFocus() return self.focus end; function box:HighlightText() end
         function box:SetCursorPosition(n) self.caret=n end
+        function box:HookScript(k,f) self[k]=f end
+        function box:IsVisible() return true end; function box:IsPassword() return false end
+        box.IsSecureText=box.IsPassword; box.IsInIMECompositionMode=box.IsPassword
+        function box:GetCursorPosition() return #self.value end
+        function box:GetMaxBytes() return 255 end; box.GetMaxLetters=box.GetMaxBytes
+        function box:GetNumLetters() return #self.value end
         ChatFrameUtil={GetActiveWindow=function() return box.focus and box end, ChooseBoxForSend=function() return box end,
           ActivateChat=function(b) b.focus=true end}
         """)
@@ -352,24 +379,24 @@ class AddonTests(unittest.TestCase):
               assert(choices.ASK.checked("ASK"))
               choices.GUILD.choose("GUILD")
               assert(TalkingForeverDB.destination=="GUILD" and choices.GUILD.checked("GUILD"))
-              assert(math.abs(math.sqrt(map.point[4]^2+map.point[5]^2)-66)<.001)
+              assert(math.abs(math.sqrt(map.point[4]^2+map.point[5]^2)-85)<.001)
               opened=false
               map.scripts.OnMouseDown(map); map.scripts.OnDragStart(map)
               px,py=4600,100
               map.scripts.OnUpdate(map); map.scripts.OnDragStop(map)
-              assert(map.scripts.OnUpdate==nil and math.abs(map.point[4]-66)<.001)
+              assert(map.scripts.OnUpdate==nil and math.abs(map.point[4]-85)<.001)
               assert(TalkingForeverDB.mapGap==nil and TalkingForeverDB.mapAngle==0)
               map.scripts.OnClick(map,'LeftButton'); assert(not opened)
               map.scripts.OnMouseDown(map); map.scripts.OnClick(map,'LeftButton'); assert(opened)
               shape='SQUARE';px,py=105,105
               map.scripts.OnDragStart(map);map.scripts.OnDragStop(map)
-              assert(math.abs(map.point[4]-66)<.001 and math.abs(map.point[5]-66)<.001)
+              assert(math.abs(map.point[4]-85)<.001 and math.abs(map.point[5]-85)<.001)
               TalkingForeverDB.mapGap=900
               loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
-              assert(TalkingForeverDB.mapGap==nil and math.abs(map.point[5]-66)<.001)
+              assert(TalkingForeverDB.mapGap==nil and math.abs(map.point[5]-85)<.001)
               function Minimap:GetWidth() return 128 end
               shape='ROUND';Minimap.OnSizeChanged()
-              assert(math.abs((map.point[4]/50)^2+(map.point[5]/66)^2-1)<.001)
+              assert(math.abs((map.point[4]/69)^2+(map.point[5]/85)^2-1)<.001)
             """)
 
     def test_draft_route_invalidates_on_recipient_change_and_combat(self):
@@ -401,6 +428,36 @@ class AddonTests(unittest.TestCase):
 
     def test_focused_whisper(self):
         self.lua.execute("box.focus=true; box.k='WHISPER'; box.to='Alba'; box.value='Existing'; TalkingForever_OpenDraft(); assert(box.caret==8 and box.k=='WHISPER' and box.to=='Alba' and box.value=='Existing')")
+
+    def test_visible_draft_keeps_identity_until_hidden_and_end_prepares_append(self):
+        self.lua.execute("""
+          IsShiftKeyDown=box.IsPassword; IsAltKeyDown=box.IsPassword; IsControlKeyDown=box.IsPassword
+          box.focus=true; box.value='testo già scritto'
+          a=ns.draftStatus(); box.focus=false
+          b,_,_,_,flags=ns.draftStatus(); assert(a==b and flags==8)
+          box.focus=true; box:OnMouseDown(); box:OnKeyUp('END')
+          c,_,_,_,flags=ns.draftStatus(); assert(c==a and flags==7)
+          assert(box.value=='testo già scritto')
+          box:OnHide(); assert(ns.draftStatus()~=a)
+          box:OnHide(); box.focus=false; box.value=''
+          ns.prepare({kind='SAY'})
+          _,_,_,_,flags=ns.draftStatus(); assert(flags==17)
+        """)
+
+    def test_record_one_phrase_finishes_on_silence(self):
+        session=Session(settings.DEFAULT.copy(),Mock())
+        self.addCleanup(session.close)
+        session.pool.submit(lambda:None).result(2)
+        session.update()
+        with patch("session.sd.RawInputStream") as stream,patch.object(session,"submit") as submit:
+            session.start("phrase")
+            session.seg.feed=Mock(side_effect=[None,b"phrase"])
+            session.audio.put(bytes(960))
+            session.audio.put(bytes(960))
+            session.update()
+            submit.assert_called_once_with(b"phrase")
+            self.assertIsNone(session.stream)
+            stream.return_value.close.assert_called_once()
 
     def test_last_private_and_custom_channel(self):
         self.lua.execute("box.k='WHISPER'; box.to='Alba';ns.remember(box); box.to=nil;box.k='SAY';ns.prepare({kind='LAST'});assert(box.to=='Alba' and box.k=='WHISPER');box.focus=false;ns.prepare({kind='CHANNEL',target='Trade'});assert(box.ch=='Trade' and box.k=='CHANNEL')")

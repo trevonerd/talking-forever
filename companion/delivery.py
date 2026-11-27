@@ -57,7 +57,7 @@ def badge_rows(pixels):
 
 def decode(hwnd,pixels):
     rows=badge_rows(pixels)
-    if len(rows)<10 or rows[0]!=165 or rows[9]!=90 or rows[7]>7:
+    if len(rows)<10 or rows[0]!=165 or rows[9]!=90 or not (rows[7]<=8 or 16<=rows[7]<=23):
         return None
     if rows[8]!=sum(i*v for i,v in enumerate(rows[:8],1))%251:
         return None
@@ -123,10 +123,10 @@ def signature_after(origin, text):
             value = (value*31 + byte) % 65521
     return value
 
-def missing_suffix(origin, state, value):
+def missing_suffix(origin, state, value, *, require_end=True):
     """Match the visible UTF-8 prefix, including the existing draft and any separator."""
     if (origin.fingerprint is None or state.fingerprint is None or state.route!=origin.route
-            or not state.flags & 4 or state.revision==origin.revision):
+            or (require_end and not state.flags & 4) or state.revision==origin.revision):
         return None
     raw=value.encode("utf8")
     n=state.used-origin.used
@@ -179,18 +179,40 @@ def paste_text(origin, text, clip):
         send_input(len(ups),(Input*len(ups))(*ups),C.sizeof(Input))
     return True if count >= 2 else None
 
+def move_to_end(draft):
+    """Collapse a selection before appending; the addon acknowledges the caret at End."""
+    vk=0x23
+    if (draft.flags==8 or foreground()!=draft.hwnd or read_badge(draft.hwnd)!=draft
+            or any(key_state(k)&0x8000 for k in (1,2,13,16,17,18,27,91,92,vk))):
+        return False
+    count=send_input(2,(Input*2)(key_event(vk),key_event(vk,True)),C.sizeof(Input))
+    if count==1: send_input(1,(Input*1)(key_event(vk,True)),C.sizeof(Input))
+    return count==2
+
+def submit_draft(draft):
+    """Press Enter once for the exact draft acknowledged after a hold-to-talk paste."""
+    vk=0x0D
+    if (not draft.used or draft.fingerprint is None or not draft.flags & 4
+            or any(key_state(k)&0x8000 for k in (1,2,vk,16,17,18,27,91,92))
+            or read_badge(draft.hwnd)!=draft or foreground()!=draft.hwnd):
+        return False
+    count=send_input(2,(Input*2)(key_event(vk),key_event(vk,True)),C.sizeof(Input))
+    if count==1: send_input(1,(Input*1)(key_event(vk,True)),C.sizeof(Input))
+    return count>0
+
 def request_chat(hwnd):
     """One overlay click invokes the native draft binding advertised by this addon."""
     number=read_badge(hwnd,opening_key)
     if not number: return False
     vk=0x6F+number
-    if any(key_state(k)&0x8000 for k in (1,2,16,17,18,91,92,vk)): return False
-    down=[17,16,vk]
-    events=(Input*6)(*[key_event(k) for k in down],*[key_event(k,True) for k in reversed(down)])
+    if any(key_state(k)&0x8000 for k in (1,2,18,91,92,vk)): return False
+    down=[k for k in (17,16) if not key_state(k)&0x8000]+[vk]
+    count=2*len(down)
+    events=(Input*count)(*[key_event(k) for k in down],*[key_event(k,True) for k in reversed(down)])
     if read_badge(hwnd,opening_key)!=number or foreground()!=hwnd: return False
-    sent=send_input(6,events,C.sizeof(Input))
-    if 0<sent<6:
-        held=down[:sent] if sent<=3 else down[:6-sent]
+    sent=send_input(count,events,C.sizeof(Input))
+    if 0<sent<count:
+        held=down[:min(sent,count-sent)]
         releases=(Input*len(held))(*[key_event(k,True) for k in reversed(held)])
         send_input(len(held),releases,C.sizeof(Input))
-    return sent==6
+    return sent==count

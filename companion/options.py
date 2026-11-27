@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from pywhispercpp.model import Model
-from platform_win import ACTIONS, VOICE_ACTIONS, KEYS, MODIFIERS, key_state
+from platform_win import ACTIONS, KEYS, MODIFIERS, key_state
 from session import microphones
 from speech import PROFILES
 import settings
@@ -21,74 +21,78 @@ class Options:
         self.mappings={}
         self.row=0
         tabs=self.tabs=ttk.Notebook(self.win)
-        tabs.pack(fill="both",expand=True,padx=12,pady=10)
+        tabs.pack(fill="both",expand=True,padx=16,pady=(12,8))
         def page(en,it):
             self.row=0
-            frame=ttk.Frame(tabs,padding=12)
+            frame=ttk.Frame(tabs,padding=(8,12,8,8))
             tabs.add(frame,text=self.t(en,it))
             return frame
         general=page("Speech","Voce")
-        self.select(general,"ui","Interface language","Lingua interfaccia",{"en":"English","it":"Italiano"})
-        self.select(general,"mode","Microphone button","Pulsante microfono",
-                    {"PTT":self.t("Record one phrase","Registra una frase"),"Always":self.t("Continuous listening","Ascolto continuo")})
-        self.select(general,"language","Spoken language","Lingua parlata",{
-            code:{"auto":self.t("Detect automatically","Rileva automaticamente"),"en":self.t("English","Inglese"),"it":self.t("Italian","Italiano")}.get(code,code)
-            for code in ["auto","en","it"]+[c for c in Model.available_languages() if c not in ("en","it")]})
-        self.select(general,"target","Translation","Traduzione",{"off":self.t("Off","Disattivata"),
-                    "en":self.t("Speech → English (Italian: OPUS Big)","Voce → Inglese (italiano: OPUS Big)"),"it":self.t("English → Italian (OPUS Big)","Inglese → Italiano (OPUS Big)")})
+        general.columnconfigure(1,weight=1)
         try:
             devices=microphones()
         except Exception:
             devices={}
         names={"":self.t("Windows default microphone","Microfono predefinito di Windows"),**{d:d for d in devices}}
         if self.cfg["device"]: names.setdefault(self.cfg["device"],self.cfg["device"])
-        self.select(general,"device","Input device","Dispositivo di ingresso",names)
+        self.select(general,"device","Microphone","Microfono",names)
+        self.select(general,"language","Spoken language","Lingua parlata",{
+            code:{"auto":self.t("Detect automatically","Rileva automaticamente"),"en":self.t("English","Inglese"),"it":self.t("Italian","Italiano")}.get(code,code)
+            for code in ["auto","en","it"]+[c for c in Model.available_languages() if c not in ("en","it")]})
+        self.select(general,"target","Translate to","Traduci in",{"off":self.t("Off","Disattivata"),
+                    "en":self.t("English","Inglese"),"it":self.t("Italian (from English)","Italiano (dall’inglese)")})
         self.select(general,"profile","Recognition model","Modello vocale",{
             "Fast":self.t("Fast · 32 MB","Rapido · 32 MB"),"Balanced":self.t("Balanced · 60 MB","Bilanciato · 60 MB"),
             "Quality":self.t("Quality · 190 MB","Qualità · 190 MB")})
-        self.check(general,"autofill","Fill the open WoW chat draft","Inserisci il testo nella chat aperta di WoW")
-        self.check(general,"autocopy","Automatically copy in clipboard-only mode","Copia automaticamente in modalità solo appunti")
-        self.check(general,"overlay","Show microphone over WoW","Mostra il microfono su WoW")
-        self.check(general,"locked","Lock microphone position","Blocca la posizione del microfono")
-        ttk.Button(general,text=self.t("Reset position","Ripristina posizione"),command=lambda:self.cfg.update(position=[])).grid(row=self.row,column=1,sticky="w")
+        self.section(general,"In WoW","In WoW")
+        self.select(general,"mode","Microphone click","Clic sul microfono",
+                    {"PTT":self.t("Record one phrase","Registra una frase"),"Always":self.t("Continuous listening","Ascolto continuo")})
+        fill=self.check(general,"autofill","Fill the open chat draft","Inserisci il testo nella chat aperta")
+        later=self.check(general,"open_after","Open chat after hands-free recording","Apri la chat dopo la registrazione a mani libere")
+        copy=self.check(general,"autocopy","Auto-copy in clipboard-only mode","Copia automaticamente in modalità solo appunti")
+        overlay=self.check(general,"overlay","Show the floating microphone","Mostra il microfono mobile")
+        lock=self.check(general,"locked","Lock microphone position","Blocca la posizione del microfono")
+        reset=ttk.Button(general,text=self.t("Reset position","Ripristina posizione"),style="Link.TButton",
+                         command=lambda:self.cfg.update(position=[]))
+        reset.grid(row=self.row-1,column=1,sticky="e")
+        def update_controls():
+            copy.state(["disabled"] if self.values["autofill"].get() else ["!disabled"])
+            later.state(["!disabled"] if self.values["autofill"].get() else ["disabled"])
+            mic_state=["!disabled"] if self.values["overlay"].get() else ["disabled"]
+            lock.state(mic_state)
+            reset.state(mic_state)
+        fill.configure(command=update_controls)
+        overlay.configure(command=update_controls)
+        update_controls()
+        ttk.Separator(general).grid(row=self.row,column=0,columnspan=2,sticky="ew",pady=8)
+        self.row+=1
+        self.select(general,"ui","Interface language","Lingua interfaccia",{"en":"English","it":"Italiano"})
         bindings=page("Controls","Comandi")
-        ttk.Label(bindings,text=self.t("Click a shortcut and press your keys or a side mouse button. Use × to clear it.",
-                                       "Fai clic su una scorciatoia e premi i tasti o un pulsante laterale del mouse. Usa × per rimuoverla."),wraplength=460).grid(row=0,column=0,columnspan=5,sticky="w",pady=(0,8))
-        self.row=1
+        bindings.columnconfigure(0,weight=1)
         self.keyvars,self.padvars={},{}
         for column,text in ((1,self.t("Keyboard / mouse","Tastiera / mouse")),(3,self.t("Controller","Controller"))):
-            ttk.Label(bindings,text=text,style="Hint.TLabel").grid(row=self.row,column=column,pady=(4,6))
+            ttk.Label(bindings,text=text,style="Section.TLabel").grid(row=self.row,column=column,sticky="w",padx=4,pady=(0,6))
         self.row+=1
-        recovery=ttk.Frame(bindings)
         for action in ACTIONS:
-            parent=bindings if action in VOICE_ACTIONS else recovery
-            ttk.Label(parent,text=self.t(*ACTION_NAMES[action])).grid(row=self.row,column=0,sticky="w")
+            if action=="insert":
+                self.section(bindings,"Queue recovery","Recupero coda")
+            ttk.Label(bindings,text=self.t(*ACTION_NAMES[action])).grid(row=self.row,column=0,sticky="w",padx=(0,12))
             key=tk.StringVar(value=self.cfg["key_"+action] or "—")
             self.keyvars[action]=key
-            ttk.Button(parent,textvariable=key,command=lambda a=action:self.learn_key(a),width=17).grid(row=self.row,column=1,padx=4)
-            ttk.Button(parent,text="×",width=3,command=lambda k=key:k.set("—")).grid(row=self.row,column=2)
+            ttk.Button(bindings,textvariable=key,command=lambda a=action:self.learn_key(a),width=17).grid(row=self.row,column=1,padx=(4,0),pady=3)
+            ttk.Button(bindings,text="×",width=2,style="Link.TButton",command=lambda k=key:k.set("—")).grid(row=self.row,column=2)
             pad=tk.StringVar(value=self.cfg["pad_"+action] or "—")
             self.padvars[action]=pad
-            ttk.Button(parent,textvariable=pad,command=lambda a=action:self.learn_pad(a),width=15).grid(row=self.row,column=3)
-            ttk.Button(parent,text="×",width=3,command=lambda p=pad:p.set("—")).grid(row=self.row,column=4)
+            ttk.Button(bindings,textvariable=pad,command=lambda a=action:self.learn_pad(a),width=15).grid(row=self.row,column=3)
+            ttk.Button(bindings,text="×",width=2,style="Link.TButton",command=lambda p=pad:p.set("—")).grid(row=self.row,column=4)
             self.row+=1
-        self.pad_hint=ttk.Label(bindings,text=self.t("Click a controller field to learn its buttons.","Fai clic sul campo del controller per assegnare i pulsanti."))
-        self.pad_hint.grid(row=self.row,column=0,columnspan=4,sticky="w",pady=10)
-        self.row+=1
-        def toggle_recovery():
-            if recovery.winfo_manager():
-                recovery.grid_remove()
-                advanced.configure(text=self.t("Show queue recovery shortcuts","Mostra i comandi di recupero coda"))
-            else:
-                recovery.grid()
-                advanced.configure(text=self.t("Hide queue recovery shortcuts","Nascondi i comandi di recupero coda"))
-        advanced=ttk.Button(bindings,style="Link.TButton",command=toggle_recovery,
-            text=self.t("Show queue recovery shortcuts","Mostra i comandi di recupero coda"))
-        advanced.grid(row=self.row,column=0,columnspan=5,sticky="w",pady=(5,3))
-        recovery.grid(row=self.row+1,column=0,columnspan=5,sticky="w")
-        recovery.grid_remove()
+        self.pad_hint=ttk.Label(bindings,style="Hint.TLabel",wraplength=480,
+            text=self.t("Select a shortcut and press its keys or buttons. Use × to clear it.",
+                        "Seleziona una scorciatoia e premi i tasti o i pulsanti. Usa × per rimuoverla."))
+        self.pad_hint.grid(row=self.row,column=0,columnspan=5,sticky="w",pady=(12,0))
         adv=page("Advanced","Avanzate")
-        self.select(adv,"backend","Acceleration","Accelerazione",{"CPU":"CPU","Auto":self.t("Auto (available backend)","Auto (backend disponibile)")})
+        adv.columnconfigure(1,weight=1)
+        self.select(adv,"backend","Acceleration","Accelerazione",{"CPU":"CPU","Auto":self.t("Automatic","Automatica")})
         self.select(adv,"pause_ms","Silence before processing","Pausa prima della trascrizione",
                     {i:str(i)+" ms" for i in (300,450,600,750,900,1200,1500,1800,2400)})
         self.select(adv,"floor_db","Minimum voice level","Livello voce minimo",
@@ -97,15 +101,20 @@ class Options:
         self.values["vocabulary"]=tk.StringVar(value=self.cfg["vocabulary"])
         ttk.Entry(adv,textvariable=self.values["vocabulary"],width=36).grid(row=self.row,column=1,sticky="ew")
         self.row+=1
-        self.check(adv,"debug","Save inference timings (restart)","Salva tempi di trascrizione (riavvia)")
+        self.section(adv,"On startup","All’avvio")
+        self.check(adv,"debug","Log transcription times","Registra i tempi di trascrizione")
         self.at_start=tk.BooleanVar(value=settings.starts_with_windows())
         ttk.Checkbutton(adv,text=self.t("Start in tray at Windows sign-in","Avvia nell’area di notifica all’accesso"),
                         variable=self.at_start,state="normal" if getattr(sys,"frozen",False) else "disabled").grid(row=self.row,column=0,columnspan=2,sticky="w")
         actions=ttk.Frame(self.win,padding=(12,0,12,12))
         actions.pack(fill="x")
-        ttk.Button(actions,text=self.t("Save","Salva"),command=self.apply).pack(side="right")
+        ttk.Button(actions,text=self.t("Save","Salva"),style="Accent.TButton",command=self.apply).pack(side="right")
         ttk.Button(actions,text=self.t("Cancel","Annulla"),command=self.close).pack(side="right",padx=5)
         self.win.bind("<Escape>",lambda e:self.close())
+
+    def section(self,parent,en,it):
+        ttk.Label(parent,text=self.t(en,it),style="Section.TLabel").grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(12,4))
+        self.row+=1
 
     def select(self,parent,key,en,it,mapping):
         self.mappings[key]=mapping
@@ -118,8 +127,10 @@ class Options:
     def check(self,parent,key,en,it):
         var=tk.BooleanVar(value=self.cfg[key])
         self.values[key]=var
-        ttk.Checkbutton(parent,text=self.t(en,it),variable=var).grid(row=self.row,column=0,columnspan=2,sticky="w",pady=2)
+        toggle=ttk.Checkbutton(parent,text=self.t(en,it),variable=var)
+        toggle.grid(row=self.row,column=0,columnspan=2,sticky="w",pady=2)
         self.row+=1
+        return toggle
 
     def learn_key(self,action):
         import os
@@ -187,5 +198,4 @@ class Options:
     def close(self):
         self.app.learn=None
         self.app.dialog=None
-        self.app.language_picker.configure(state="readonly")
         self.win.destroy()

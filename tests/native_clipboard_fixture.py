@@ -42,7 +42,12 @@ def badge(*args):
     return replace(origin,revision=1+n,heartbeat=int(now[0]*4)%256,used=n,
                    room=255-n,flags=6 if n else 1,fingerprint=delivery.signature_after(origin,value))
 history=[]
+submitted=[]
 def native_paste(count,events,size):
+    if count==2:
+        assert [(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in events]==[(13,0),(13,2)]
+        submitted.append(message())
+        return 2
     assert [(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in events]==[(17,0),(86,0),(86,2),(17,2)]
     # Force a real native partial paste twice, followed by normal acceptance.
     limits=[5,8,255,255]
@@ -52,17 +57,22 @@ def native_paste(count,events,size):
     return 4
 app=App.__new__(App)
 app.cfg={"ui":"it"}
+app.active_draft=origin
+app.hold_submit=True
+app.hold_receipt=None
 app.next_attempt=0
 app.clip=clip
 app.awaiting=app.manual_clip=None
 app.copy_requested=False
 app.confirmed=deque()
-app.session=SimpleNamespace(drafts=deque([("città più",0,origin),("già",1,origin)]))
+app.session=SimpleNamespace(drafts=deque([("città più",0,origin),("già",1,origin)]),pending=0)
 with patch("app.time.monotonic",side_effect=lambda:now[0]),patch("app.read_badge",side_effect=badge),patch("delivery.read_badge",side_effect=badge),patch("delivery.foreground",return_value=hwnd),patch("delivery.key_state",return_value=0),patch("delivery.send_input",side_effect=native_paste):
     for _ in range(120):
         now[0]+=.1
         app.fill_draft(False,True)
+        if app.hold_submit: app.finish_hold(True)
         if not app.session.drafts: break
 assert history==["città","città pi","città più","città più già"],history
 assert not app.session.drafts
+assert submitted==["città più già"]
 print("Native EDIT received two truncated pastes and recovered the complete Unicode draft.")

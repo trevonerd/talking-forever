@@ -67,7 +67,8 @@ function TalkingForever_Settings()
     if category then Settings.OpenToCategory(category:GetID()) end
 end
 
--- Store only the angle. The icon sits just inside the minimap rim.
+-- Match the outward offset used by other minimap buttons.
+local mapButtonOffset=5
 local corners={
     SQUARE="0000", ["CORNER-TOPLEFT"]="0001", ["CORNER-TOPRIGHT"]="0010",
     ["CORNER-BOTTOMLEFT"]="0100", ["CORNER-BOTTOMRIGHT"]="1000",
@@ -78,7 +79,8 @@ local corners={
 local function placeMapButton()
     local angle=math.rad(TF.db.mapAngle or 225)
     local dx,dy=math.cos(angle),math.sin(angle)
-    local w,h=math.max(1,Minimap:GetWidth()/2-14),math.max(1,Minimap:GetHeight()/2-14)
+    local w=Minimap:GetWidth()/2+mapButtonOffset
+    local h=Minimap:GetHeight()/2+mapButtonOffset
     local shape=corners[GetMinimapShape and GetMinimapShape() or "ROUND"]
     local corner=1+(dx<0 and 1 or 0)+(dy>0 and 2 or 0)
     local radius
@@ -224,7 +226,7 @@ local function setup()
     back:SetPoint("CENTER",minimap,"CENTER")
     local glyph=minimap:CreateTexture(nil,"ARTWORK")
     glyph:SetTexture("Interface\\AddOns\\TalkingForever\\MicrophoneGlyph")
-    local glyphSize=rimSize*18/64
+    local glyphSize=rimSize*20/64
     glyph:SetSize(glyphSize,glyphSize)
     glyph:SetPoint("CENTER",back,"CENTER")
     local rim=minimap:CreateTexture(nil,"OVERLAY")

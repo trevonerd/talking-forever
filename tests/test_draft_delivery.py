@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import replace
 from pathlib import Path
 import sys
+import queue
 import time
 import threading
 import unittest
@@ -30,8 +31,18 @@ def badge_pixels():
 class DraftTests(unittest.TestCase):
     def app(self, rows=()):
         app=App.__new__(App)
-        app.cfg={"ui":"it"}
+        app.cfg={**settings.DEFAULT,"ui":"it"}
         app.session=Mock(drafts=deque(rows))
+        app.session.cancel.side_effect=app.session.drafts.clear
+        app.active_draft=ORIGIN
+        app.hold_submit=False
+        app.hold_receipt=None
+        app.deferred_hwnd=app.dialog=None
+        app.resume_listening=False
+        app.missing_since=None
+        app.request_until=0
+        app.fg=Mock()
+        app.opening_chat=None
         app.awaiting=app.manual_clip=None
         app.copy_requested=False
         app.confirmed=deque(maxlen=32)
@@ -69,10 +80,7 @@ class DraftTests(unittest.TestCase):
         a.session=session
         a.awaiting=None
         a.confirmed=deque()
-        with patch("app.read_badge",return_value=None) as read,patch("app.paste_text",side_effect=[None,True,True]) as write:
-            self.tick(a)
-            write.assert_not_called()
-            read.return_value=origin
+        with patch("app.read_badge",return_value=origin) as read,patch("app.paste_text",side_effect=[None,True,True]) as write:
             self.tick(a)
             self.assertEqual(session.drafts[0][2],origin)
             self.tick(a)
@@ -183,12 +191,19 @@ class DraftTests(unittest.TestCase):
         for row in range(5):
             scan=b"".join(bytes([255*cells[row*8+col+1].value])*12 for col in range(8))
             pixels.extend(scan*3)
-        a=Mock(drag=None)
+        a=self.app()
+        a.drag=a.active_draft=a.session.release_at=None
+        a.fg=Mock()
         a.session.stream=None
         a.session.ready=True
-        with patch("app.foreground",return_value=123),patch("delivery.foreground",return_value=123),patch("delivery.read_badge",side_effect=lambda hwnd,fn:fn(hwnd,pixels)),patch("delivery.key_state",return_value=0),patch("delivery.send_input",return_value=6) as send:
+        with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=None) as badge,patch("delivery.foreground",return_value=123),patch("delivery.read_badge",side_effect=lambda hwnd,fn:fn(hwnd,pixels)),patch("delivery.key_state",return_value=0),patch("delivery.send_input",return_value=6) as send:
             App.drag_end(a,None)
-            a.toggle.assert_called_once_with("manual")
+            self.assertIsNotNone(a.opening_chat)
+            a.session.start.assert_not_called()
+            a.cfg["mode"]="Always"
+            badge.return_value=ORIGIN
+            a.watch_chat(True)
+            a.session.start.assert_called_once_with("always")
             events=send.call_args.args[1]
             self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in events],[(17,0),(16,0),(122,0),(122,2),(16,2),(17,2)])
             a.session.stream=True
@@ -197,7 +212,7 @@ class DraftTests(unittest.TestCase):
             a.drag=(10,20,30,40,True)
             with patch("app.settings.save"):
                 App.drag_end(a,None)
-            self.assertEqual(a.toggle.call_count,2)
+            a.session.release.assert_called_once()
 
     def test_game_does_not_receive_control_characters(self):
         self.assertEqual(d.append_text(ORIGIN,ORIGIN,"/run\n|Hi"),"／run ¦Hi")
@@ -218,17 +233,13 @@ class DraftTests(unittest.TestCase):
             self.assertIsNone(d.paste_text(ORIGIN,"ciao",clip))
             send.assert_not_called()
 
-    def test_exact_receipt_then_next_in_reopened_same_destination(self):
+    def test_exact_receipt_then_next_in_same_input(self):
         first=replace(ORIGIN,destination=12,fingerprint=0)
-        reopened=replace(first,route=77)
         a=self.app([("città",0,first),("due",1,first)])
-        with patch("app.read_badge",return_value=replace(reopened,destination=13)) as read,patch("app.paste_text",return_value=True) as write:
+        with patch("app.read_badge",return_value=first) as read,patch("app.paste_text",return_value=True) as write:
             self.tick(a)
-            write.assert_not_called()
-            read.return_value=reopened
-            self.tick(a)
-            write.assert_called_once_with(reopened,"città",a.clip)
-            after=replace(reopened,used=6,room=249,revision=3,flags=6,fingerprint=d.signature_after(reopened,"città"))
+            write.assert_called_once_with(first,"città",a.clip)
+            after=replace(first,used=6,room=249,revision=3,flags=6,fingerprint=d.signature_after(first,"città"))
             read.return_value=replace(after,fingerprint=1)
             self.tick(a)
             self.assertEqual(len(a.session.drafts),2)
@@ -240,12 +251,9 @@ class DraftTests(unittest.TestCase):
             self.tick(a)
             self.assertFalse(a.session.drafts)
 
-    def test_unconfirmed_or_full_head_keeps_order_and_manual_batch_stays_available(self):
+    def test_manual_copy_waits_for_receipt_and_batches_whole_phrases(self):
         a=self.app([("uno",0,ORIGIN),("due",1,ORIGIN),("x"*250,2,ORIGIN)])
-        with patch("app.read_badge",return_value=replace(ORIGIN,room=1)) as read,patch("app.paste_text",return_value=True) as write:
-            self.tick(a)
-            write.assert_not_called()
-            read.return_value=ORIGIN
+        with patch("app.read_badge",return_value=ORIGIN),patch("app.paste_text",return_value=True) as write:
             self.tick(a)
             a.copy()
             self.assertTrue(a.copy_requested)
@@ -270,11 +278,15 @@ class DraftTests(unittest.TestCase):
                 if interrupted:
                     read.return_value=None
                     self.tick(a)
+                    self.assertFalse(a.session.drafts)
+                    self.assertIsNone(a.awaiting)
+                    write.assert_called_once()
+                    continue
                 read.return_value=replace(origin,heartbeat=15)
                 a.awaiting=(*a.awaiting[:-1],time.monotonic()-1)
                 self.tick(a)
                 self.tick(a)
-                self.assertEqual(write.call_count,1 if interrupted else 2)
+                self.assertEqual(write.call_count,2)
                 self.assertEqual(len(a.session.drafts),2)
 
     def test_partial_unicode_paste_recovers_missing_suffix_then_drains_second_phrase(self):
@@ -328,26 +340,229 @@ class DraftTests(unittest.TestCase):
         self.assertIsNone(d.missing_suffix(origin,state,"prova"))
         self.assertIsNone(d.missing_suffix(origin,replace(state,fingerprint=d.signature_after(origin,"pro"),room=1),"prova"))
 
-    def test_explicit_retarget_resumes_originless_fifo(self):
-        a=self.app([("uno",0,None),("due",1,replace(ORIGIN,route=2))])
+    def test_insert_cannot_move_fifo_to_reopened_chat(self):
+        a=self.app([("uno",0,ORIGIN),("due",1,ORIGIN)])
         a.fg=Mock()
-        with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=ORIGIN),patch("app.paste_text",return_value=True) as send:
+        with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=replace(ORIGIN,route=2)),patch("app.paste_text") as send:
+            a.insert_here()
+            self.assertFalse(a.session.drafts)
             self.tick(a)
             send.assert_not_called()
-            a.insert_here()
-            self.assertTrue(all(item[2]==ORIGIN for item in a.session.drafts))
-            self.tick(a)
-            send.assert_called_once_with(ORIGIN,"uno",a.clip)
 
-    def test_manual_edit_or_selection_preserves_queue(self):
+    def test_changed_chat_or_full_input_stops_delivery(self):
         owned=replace(ORIGIN,revision=3,used=3,room=252,flags=6)
-        for changed in (replace(owned,revision=4),replace(owned,flags=2),replace(owned,route=100)):
+        for changed in (replace(owned,route=100),replace(owned,room=1)):
             a=self.app([("due",1,owned)])
             a.confirmed.extend([ORIGIN,owned])
             with patch("app.read_badge",return_value=changed),patch("app.paste_text") as write:
                 self.tick(a)
                 write.assert_not_called()
-                self.assertEqual(a.session.drafts[0][2],owned)
+                self.assertFalse(a.session.drafts)
+                self.assertIsNone(a.active_draft)
+
+    def test_resume_appends_to_existing_text_after_focus_returns(self):
+        draft=replace(ORIGIN,used=5,room=250,flags=2)
+        a=self.app([("mondo",0,draft)])
+        a.active_draft=draft
+        a.session.trigger="always"
+        a.session.release_at=None
+        with patch("app.read_badge",return_value=replace(draft,flags=8)) as read,patch("app.move_to_end") as move,patch("app.paste_text") as paste:
+            a.watch_chat(True)
+            a.session.stop.assert_called_once_with(True)
+            a.session.stream=None
+            self.tick(a)
+            paste.assert_not_called()
+            read.return_value=draft
+            a.watch_chat(True)
+            a.session.start.assert_called_once_with("always")
+            self.tick(a)
+            move.assert_called_once_with(draft)
+            paste.assert_not_called()
+            read.return_value=replace(draft,flags=7)
+            self.tick(a)
+            paste.assert_called_once_with(read.return_value," mondo",a.clip)
+
+    def test_deferred_chat_opens_only_for_completed_audio_and_binds_its_own_draft(self):
+        for trigger,recording in (("manual","phrase"),("always","phrase")):
+            for marked in (True,False):
+                with self.subTest(trigger=trigger,marked=marked):
+                    a=self.app()
+                    a.active_draft=a.session.stream=a.session.release_at=None
+                    a.cfg["open_after"]=True
+                    a.session.ready=True
+                    state=[None]
+                    def read(hwnd,decoder=None):
+                        return 11 if decoder is d.opening_key else state[0]
+                    with patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=read),patch("app.request_chat",return_value=True) as opening,patch("app.paste_text",return_value=True) as paste:
+                        a.toggle(trigger)
+                        a.session.start.assert_called_once_with(recording)
+                        a.session.pending=1
+                        a.watch_chat(True)
+                        opening.assert_not_called()
+                        a.session.pending=0
+                        a.session.drafts.append(("ciao",1,None))
+                        a.watch_chat(True)
+                        opening.assert_called_once_with(123)
+                        state[0]=replace(ORIGIN,flags=17 if marked else 1)
+                        a.watch_chat(True)
+                        self.tick(a)
+                        if marked:
+                            paste.assert_called_once_with(state[0],"ciao",a.clip)
+                        else:
+                            paste.assert_not_called()
+                            self.assertFalse(a.session.drafts)
+
+    def test_deferred_silence_and_focus_loss_do_not_open_chat(self):
+        for game in (True,False):
+            a=self.app()
+            a.active_draft=a.session.stream=None
+            a.deferred_hwnd=123
+            a.session.pending=0
+            with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=12),patch("app.request_chat") as opening:
+                a.watch_chat(game)
+                self.assertIsNone(a.deferred_hwnd)
+                opening.assert_not_called()
+
+    def test_enter_requires_the_exact_unchanged_focused_receipt(self):
+        receipt=replace(ORIGIN,flags=6,revision=3,used=4,room=251,fingerprint=123)
+        with patch("delivery.foreground",return_value=123) as window,patch("delivery.read_badge",return_value=receipt) as read,patch("delivery.key_state",return_value=0) as keys,patch("delivery.send_input",return_value=2) as send:
+            for state in (None,replace(receipt,route=42),replace(receipt,fingerprint=124),replace(receipt,flags=8)):
+                read.return_value=state
+                self.assertFalse(d.submit_draft(receipt))
+            read.return_value=receipt
+            window.return_value=456
+            self.assertFalse(d.submit_draft(receipt))
+            window.return_value=123
+            keys.return_value=0x8000
+            self.assertFalse(d.submit_draft(receipt))
+            send.assert_not_called()
+            keys.return_value=0
+            self.assertTrue(d.submit_draft(receipt))
+            self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in send.call_args.args[1]],[(13,0),(13,2)])
+
+    def test_mouse5_opens_at_press_and_sends_once_after_release_and_receipt(self):
+        from platform_win import Inputs
+        for release_before_open in (False,True):
+            with self.subTest(release_before_open=release_before_open):
+                a=self.app()
+                now=[1.]
+                a.session=Session(a.cfg,Mock(),lambda:now[0])
+                self.addCleanup(a.session.close)
+                a.session.pool.submit(lambda:None).result(2)
+                a.session.update()
+                a.session.engine.recognize.return_value="prova"
+                a.cfg.update(key_ptt="Mouse5",open_after=False)
+                a.session.read_draft=lambda:a.active_draft
+                a.active_draft=a.learn=a.source=None
+                a.events=queue.SimpleQueue()
+                a.prev={}
+                a.hold_block=a.was_game=False
+                a.exiting=True
+                a.render=a.navigate=Mock()
+                a.inputs=Inputs.__new__(Inputs)
+                a.inputs.pads=Mock()
+                a.inputs.pads.poll.return_value=([],False)
+                state=[None]
+                down=[True]
+                def read(hwnd,decoder=None):
+                    return 12 if decoder is d.opening_key else state[0]
+                with patch("platform_win.key_state",side_effect=lambda vk:0x8000 if down[0] and vk==6 else 0),patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=read),patch("app.request_chat",return_value=True) as opening,patch("session.sd.RawInputStream"),patch("app.paste_text",return_value=True) as paste,patch("app.submit_draft",return_value=True) as enter:
+                    a.tick()
+                    opening.assert_called_once_with(123)
+                    self.assertEqual(a.session.trigger,"deferred_hold")
+                    self.assertTrue(a.hold_submit)
+                    draft=replace(ORIGIN,flags=17,fingerprint=0)
+                    if not release_before_open: state[0]=draft
+                    a.tick()
+                    a.session.seg.finish=Mock(return_value=b"audio")
+                    paste.assert_not_called()
+                    down[0]=False
+                    a.tick()
+                    self.assertIsNotNone(a.session.release_at)
+                    now[0]+=1
+                    a.tick()
+                    a.session.pool.submit(lambda:None).result(2)
+                    state[0]=draft
+                    a.tick()
+                    paste.assert_called_once_with(draft,"prova",a.clip)
+                    enter.assert_not_called()
+                    state[0]=replace(draft,revision=3,flags=22,used=5,room=250,fingerprint=d.signature_after(draft,"prova"))
+                    a.tick()
+                    a.tick()
+                    enter.assert_called_once_with(state[0])
+
+    def test_silent_hold_and_cancel_disarm_enter(self):
+        a=self.app()
+        a.hold_submit=True
+        a.session.pending=0
+        with patch("app.submit_draft") as send:
+            a.finish_hold(True)
+            self.assertFalse(a.hold_submit)
+            a.hold_submit=True
+            a.cancel_phrase()
+            self.assertFalse(a.hold_submit)
+            send.assert_not_called()
+
+    def test_alt_tab_preserves_pending_work_only_for_the_same_input(self):
+        for state in (ORIGIN, replace(ORIGIN,route=88)):
+            a=self.app([("pending",0,ORIGIN)])
+            a.session.trigger="always"
+            a.session.release_at=None
+            a.suspend_capture()
+            a.watch_chat(False)
+            a.session.cancel.assert_not_called()
+            with patch("app.read_badge",return_value=state):
+                a.watch_chat(True)
+            self.assertEqual(bool(a.session.drafts),state==ORIGIN)
+            self.assertEqual(a.session.start.called,state==ORIGIN)
+
+    def test_end_moves_caret_only_in_verified_draft_without_modifiers(self):
+        state=replace(ORIGIN,used=7,room=248,flags=2)
+        with patch("delivery.foreground",return_value=state.hwnd),patch("delivery.read_badge",return_value=state),patch("delivery.key_state",return_value=0) as keys,patch("delivery.send_input",return_value=2) as send:
+            self.assertTrue(d.move_to_end(state))
+            self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in send.call_args.args[1]],[(0x23,0),(0x23,2)])
+            keys.return_value=0x8000
+            self.assertFalse(d.move_to_end(state))
+            send.assert_called_once()
+
+    def test_closing_input_discards_recording_ready_text_and_inflight_translation(self):
+        for next_input in (None, replace(ORIGIN,route=77)):
+            with self.subTest(next_input=next_input):
+                started,release=threading.Event(),threading.Event()
+                engine=Mock()
+                def slow_translation(pcm,cfg,cancelled):
+                    started.set()
+                    release.wait(2)
+                    return "late"
+                engine.recognize.side_effect=slow_translation
+                session=Session(settings.DEFAULT.copy(),engine)
+                try:
+                    session.pool.submit(lambda:None).result(2)
+                    session.update()
+                    a=self.app()
+                    a.session=session
+                    session.read_draft=lambda:a.active_draft
+                    with patch("session.sd.RawInputStream") as stream,patch("app.read_badge",return_value=next_input),patch("app.paste_text") as paste:
+                        a.start_game(ORIGIN,"always")
+                        session.drafts.append(("ready",0,ORIGIN))
+                        session.submit(b"in flight")
+                        self.assertTrue(started.wait(2))
+                        session.submit(b"waiting")
+                        a.watch_chat(True)
+                        stream.return_value.abort.assert_called_once()
+                        self.assertIsNone(session.stream)
+                        self.assertFalse(session.drafts)
+                        self.assertEqual(session.pending,0)
+                        a.start_game(replace(ORIGIN,route=78),"always")
+                        release.set()
+                        session.pool.submit(lambda:None).result(2)
+                        self.assertFalse(session.update())
+                        a.fill_draft(False,True)
+                        paste.assert_not_called()
+                        engine.recognize.assert_called_once()
+                finally:
+                    release.set()
+                    session.close()
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, review the draft and press **Enter** to send. Choose **English → Italian**, **Italian → English** or transcription in the language you speak. The Windows companion runs offline and uses the addon to check that each phrase reached your open chat draft.
+Dictate into the native chat in **World of Warcraft: Forever**. Hold your talk shortcut to open chat, dictate and release to send once WoW confirms the paste. With continuous listening you review the draft and press **Enter** yourself. Choose **English → Italian**, **Italian → English** or transcription in the language you speak. The Windows companion runs offline and uses the addon to check that each phrase reached your open chat draft.
 
 **[Download the latest release](https://github.com/trevonerd/talking-forever/releases/latest)** · [User guide](docs/UserGuide.md) · [Build from source](docs/Development.md) · [Changelog](CHANGELOG.md)
 
@@ -13,12 +13,12 @@ Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, re
 
 ## Install
 
-The current release pairs **Windows companion 0.4.3** with **addon 0.4.1**. It targets the Windows x64 Forever client, build **1.60.1.71139**, product `wowf`, interface `16001`.
+The latest packaged release pairs **Windows companion 0.4.3** with **addon 0.4.1**. The newer features described here are available when building from the source on `main`. Talking Forever targets the Windows x64 Forever client, build **1.60.1.71139**, product `wowf`, interface `16001`.
 
 1. Download both ZIP files from the release. Extract the addon into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
 2. Extract the Windows ZIP to its own folder outside the game directory. Keep the full folder together and launch `TalkingForever.exe`. The portable download is about **752 MB** and includes the Balanced and Quality speech models and both translation directions.
 3. Enable **Talking Forever** in the WoW AddOns list. Open the intended chat outside combat, toggle listening and speak. A short pause ends a phrase. You can continue talking while it is translated.
-4. Review the draft and press **Enter** to send. The minimap microphone opens addon settings. The floating microphone starts listening and can open the configured chat.
+4. With continuous listening, review the draft and press **Enter** to send. The minimap microphone opens addon settings. The floating microphone starts listening and can open the configured chat.
 
 ## Controls
 
@@ -28,11 +28,11 @@ The current release pairs **Windows companion 0.4.3** with **addon 0.4.1**. It t
 | Toggle continuous listening | Ctrl + Space |
 | Cancel the phrase being recorded | Ctrl + Shift + M |
 
-Change keyboard, mouse or controller bindings under **Edit shortcuts**. Choose **English** or **Italiano** directly on the dashboard. Spoken language and translation direction are separate settings.
+Change keyboard, mouse or controller bindings under **Edit shortcuts**. To change the interface language, open **Settings → Speech**, choose **English** or **Italiano**, and click **Save**.
 
 ## How delivery works
 
-Speech recognition and translation run on the PC. The companion pastes into the focused Forever chat and checks the addon's visible draft indicator before advancing the queue. If a paste stops partway, it can verify the prefix and resume at the missing characters. The user controls the recipient and sends the message.
+Speech recognition and translation run on the PC. The companion pastes into the focused Forever chat and checks the addon's visible draft indicator before advancing the queue. If a paste stops partway, it can verify the prefix and resume at the missing characters. Sending or closing the input turns off the microphone and discards outstanding phrases. Returning to the same open input resumes delivery after the existing text. Enable **Settings → Speech → Open chat after hands-free recording** to open chat after a hands-free phrase. Hold-to-talk opens it on press and sends the confirmed text on release. **Test microphone** only checks whether it hears your voice.
 
 ## Development
 

@@ -77,16 +77,33 @@ def run(model_dir, fixture_dir, report):
                     root.update()
                     time.sleep(.03)
                 assert app.session.ready and app.session.stream is None, app.session.error
+                with patch("session.sd.RawInputStream") as stream, patch.object(app.session,"submit",side_effect=AssertionError("Microphone test submitted a phrase")):
+                    app.manual_toggle()
+                    assert app.session.state()=="testing"
+                    callback=stream.call_args.kwargs["callback"]
+                    with wave.open(str(fixture_dir/"it-IT.wav")) as voice:
+                        while len(frame:=voice.readframes(480))==960:
+                            callback(frame,480,None,sd.CallbackFlags())
+                            app.session.update()
+                    assert app.session.voice_until>0
+                    app.manual_toggle()
+                    assert app.session.stream is None and not app.session.drafts and not app.session.pending
+                    out["microphone_test_detects_voice_only"]=True
                 import tempfile
                 with tempfile.TemporaryDirectory() as folder, patch("settings.HOME",Path(folder)):
-                    assert app.cfg["ui"]=="en" and app.language_picker.get()=="English"
+                    app.options()
+                    options=app.dialog
+                    assert app.cfg["ui"]=="en" and options.values["ui"].get()=="English"
                     app.session.drafts.append(("test",time.monotonic(),None))
-                    app.select_language("it")
-                    assert app.language_picker.get()=="Italiano" and app.copy_btn.cget("text")=="Copia coda"
+                    options.values["ui"].set("Italiano")
+                    options.apply()
+                    assert app.copy_btn.cget("text")=="Copia coda"
                     assert settings.load()[0]["ui"]=="it"
                     assert str(app.tray.menu.items[0].text)=="Apri"
-                    options=Options(app)
+                    app.options()
+                    options=app.dialog
                     assert options.tabs.tab(0,"text")=="Voce"
+                    assert options.values["ui"].get()=="Italiano"
                     options.values["ui"].set("English")
                     options.apply()
                     assert settings.load()[0]["ui"]=="en" and app.copy_btn.cget("text")=="Copy queue"

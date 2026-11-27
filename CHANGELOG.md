@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Hold-to-talk opens chat on press and sends on release after the game confirms the full paste.
+- Returning to the same open chat resumes delivery. Closing the draft discards pending phrases.
+- Hands-free dictation can open chat after transcription or translation.
+- The microphone test detects speech without transcribing it or adding it to the queue.
+- The dashboard is more compact, and the interface language is set under Settings.
+- The addon microphone sits just outside the minimap rim.
+
 ## 0.4.3
 
 The dashboard uses the same wordmark as the README. Its microphone shield also appears in the Windows executable, title bar, system tray and floating control. The colored dot continues to show the microphone state.

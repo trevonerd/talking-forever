@@ -73,6 +73,7 @@ local function prepare(dest)
     if dest.kind == "WHISPER" then box:SetTellTarget(dest.target)
     elseif dest.kind == "CHANNEL" then box:SetChannelTarget(dest.target) end
     box:UpdateHeader()
+    if TF.markOpened then TF.markOpened() end
 end
 TF.prepare = prepare
 function TalkingForever_OpenDraft()

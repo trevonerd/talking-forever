@@ -30,6 +30,7 @@ class Session:
         self.discard_quiet = None
         self.stream = self.audio = self.seg = None
         self.trigger = None
+        self.voice_until = 0
         self.read_draft = lambda: None
         self.origin = None
         self.origin_deadline = 0
@@ -60,11 +61,12 @@ class Session:
         self.pool.submit(task)
 
     def start(self, trigger):
-        if not self.ready or self.stream:
+        if (not self.ready and trigger!="test") or self.stream:
             return
         self.error = self.notice = ""
         self.origin_deadline = self.clock() + 0.18
-        self.origin = self.read_draft() if trigger!="always" else None
+        self.voice_until = 0
+        self.origin = self.read_draft() if trigger not in ("always","test") else None
         self.seg = Segmenter(self.cfg["pause_ms"],self.cfg["floor_db"],min_voiced=7 if trigger=="always" else 3)
         frames = queue.Queue(64)
         self.audio = frames
@@ -93,30 +95,38 @@ class Session:
     def drain(self):
         if self.audio is None:
             return
-        if self.trigger != "always" and self.origin is None and self.clock() <= self.origin_deadline:
+        if self.trigger not in ("always","test") and self.origin is None and self.clock() <= self.origin_deadline:
             self.origin = self.read_draft()
         while True:
             try:
                 frame = self.audio.get_nowait()
             except queue.Empty:
                 break
+            if self.trigger=="test":
+                if self.seg.has_voice(frame):
+                    self.voice_until=self.clock()+0.6
+                continue
             if self.discard_quiet is not None:
                 self.discard_quiet = 0 if self.seg.has_voice(frame) else self.discard_quiet + 1
                 if self.discard_quiet >= self.seg.pause:
                     self.discard_quiet = None
                 continue
             was_quiet = not self.seg.frames
-            pcm = self.seg.feed(frame,self.trigger=="always")
+            pcm = self.seg.feed(frame,self.trigger in ("always","phrase","deferred_hold"))
             if self.trigger=="always" and self.seg.frames and (was_quiet or self.origin is None):
                 self.origin=self.read_draft()
             if pcm:
                 self.submit(pcm)
+                if self.trigger=="phrase":
+                    if self.stream: self.stop(False)
+                    return
 
     def release(self):
         if self.stream and self.release_at is None:
             self.release_at = self.clock() + 0.36
 
     def stop(self, deliver):
+        deliver = deliver and self.trigger!="test"
         self.release_at = None
         if self.stream:
             try:
@@ -157,6 +167,8 @@ class Session:
         self.epoch += 1
         self.stop(False)
         self.drafts.clear()
+        self.jobs.clear()
+        self.origin = None
         self.notice = self.error = ""
 
     def tell(self, msg):
@@ -229,6 +241,7 @@ class Session:
         return new
 
     def state(self):
+        if self.trigger=="test": return "testing"
         if self.error: return "error"
         if not self.ready: return "loading"
         if self.trigger and (self.trigger!="always" or self.seg.frames): return "recording"

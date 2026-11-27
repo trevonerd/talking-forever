@@ -3,6 +3,7 @@
 local _, TF = ...
 local current, lastKind, lastTarget, lastText, prepared, preparedText
 local uninterrupted = false
+local reset, openedRoute
 local observed = setmetatable({}, {__mode="k"})
 local function interrupt(box)
     if current == box then
@@ -12,7 +13,22 @@ end
 local function observe(box)
     if observed[box] then return end
     observed[box] = true
+    local function closed(self)
+        if current == self then reset() end
+    end
+    box:HookScript("OnHide", closed)
+    if hooksecurefunc and box.ClearChat then hooksecurefunc(box,"ClearChat",closed) end
     box:HookScript("OnMouseDown", interrupt)
+    box:HookScript("OnKeyUp",function(self,key)
+        if key=="END" and current==self and self:HasFocus() and not InCombatLockdown()
+            and not IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown() then
+            local text=self:GetText()
+            if (not issecretvalue or not issecretvalue(text)) and self:GetCursorPosition()==#text then
+                self:HighlightText(0,0)
+                TF.prepareAppend(self)
+            end
+        end
+    end)
     box:HookScript("OnKeyDown",function(self,key)
         if (IsControlKeyDown() and key=="A") or key=="LEFT" or key=="RIGHT" or
            key=="HOME" or key=="END" or key=="UP" or key=="DOWN" then interrupt(self) end
@@ -22,7 +38,8 @@ local serial = math.random(1, 16777214)
 local destinations, nextDestination = {}, math.random(1, 16777214)
 local destination, fingerprint
 local revision = 0
-local function reset()
+reset = function()
+    openedRoute=nil
     uninterrupted = false
     current, lastKind, lastTarget, lastText, prepared, preparedText = nil,nil,nil,nil,nil,nil
 end
@@ -31,8 +48,8 @@ function TF.prepareAppend(box)
 end
 
 function TF.draftStatus()
-    local box = ChatFrameUtil.GetActiveWindow()
-    if not TF.db or not TF.db.enabled or not box or not box:IsVisible() or not box:HasFocus()
+    local box = ChatFrameUtil.GetActiveWindow() or current
+    if not TF.db or not TF.db.enabled or not box or not box:IsVisible()
        or InCombatLockdown() then
         reset()
         return
@@ -48,6 +65,7 @@ function TF.draftStatus()
     local text = box:GetText()
     if (issecretvalue and issecretvalue(text)) or text:match("^%s*/") then reset(); return end
     if current ~= box or lastKind ~= route.kind or lastTarget ~= route.target then
+        if not box:HasFocus() then reset(); return end
         if current then prepared,preparedText=nil,nil end
         serial = serial % 16777215 + 1
         revision = 0
@@ -68,6 +86,10 @@ function TF.draftStatus()
         for i=1,#text do fingerprint = (fingerprint*31 + text:byte(i)) % 65521 end
     end
     if preparedText ~= text then prepared, preparedText = nil,nil end
+    if #text>255 then reset(); return end
+    if not box:HasFocus() then
+        return serial,revision,#text,0,8,destination,fingerprint
+    end
     -- Ctrl+Space can leave a space in the focused chat. Its bytes still count
     -- toward the native limit and the companion's insertion confirmation.
     local blank = not text:find("%S")
@@ -77,7 +99,6 @@ function TF.draftStatus()
         interrupt(box)
     end
     local bytes = #text
-    if bytes > 255 then return end
     local maxBytes, maxLetters = box:GetMaxBytes(), box:GetMaxLetters()
     local room = 255 - bytes
     if maxBytes > 0 then room = math.min(room, maxBytes-bytes) end
@@ -85,7 +106,12 @@ function TF.draftStatus()
     local flags = (blank or prepared == box) and 1 or 0
     if not blank and uninterrupted then flags = flags + 4 end
     if text ~= "" and not text:match("%s$") then flags = flags + 2 end
+    if serial==openedRoute then flags=flags+16 end
     return serial,revision,bytes,math.max(0,room),flags,destination,fingerprint
+end
+
+function TF.markOpened()
+    openedRoute=TF.draftStatus()
 end
 
 function TF.initVoiceDraft()
@@ -160,7 +186,8 @@ function TF.initVoiceDraft()
                 lastRows=#values
             end
             caption:SetShown(id~=nil)
-            if id then caption:SetText(flags%2==1 and TF.t("Voice draft","Bozza vocale") or TF.t("Review draft","Controlla la bozza")) end
+            if id then caption:SetText(flags==8 and TF.t("Dictation paused","Dettatura in pausa") or
+                (flags%2==1 and TF.t("Voice draft","Bozza vocale") or TF.t("Review draft","Controlla la bozza"))) end
             for row,v in ipairs(values) do
                 for col=0,7 do
                     local c=math.floor(v/2^(7-col))%2
@@ -179,7 +206,4 @@ function TF.initVoiceDraft()
             update()
         end
     end)
-    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost",function()
-        reset(); previous=nil; badge:Hide()
-    end,badge)
 end
