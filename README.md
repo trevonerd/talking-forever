@@ -1,4 +1,9 @@
-# Talking Forever
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
+    <img src="docs/wordmark.svg" width="540" alt="Talking Forever">
+  </picture>
+</h1>
 
 Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, review the draft and press **Enter** to send. A small WoW addon works with a Windows companion that transcribes locally and can translate between Italian and English.
 
