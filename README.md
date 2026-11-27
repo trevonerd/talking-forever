@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, review the draft and press **Enter** to send. A small WoW addon works with a Windows companion that transcribes locally and can translate between Italian and English.
+Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, review the draft and press **Enter** to send. Choose **English → Italian**, **Italian → English** or transcription in the language you speak. The Windows companion runs offline and uses the addon to check that each phrase reached your open chat draft.
 
 **[Download the latest release](https://github.com/trevonerd/talking-forever/releases/latest)** · [User guide](docs/UserGuide.md) · [Build from source](docs/Development.md) · [Changelog](CHANGELOG.md)
 
