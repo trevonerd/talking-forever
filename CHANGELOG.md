@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+The dashboard uses the same wordmark as the README. Its microphone shield also appears in the Windows executable, title bar, system tray and floating control. The colored dot continues to show the microphone state.
+
 ## 0.4.2
 
 The Windows companion defaults to English. The dashboard language selector switches between English and Italian immediately and saves the choice. The footer credits Marco Trevisani (trevonerd) for Trevisoft and links to the author, GitHub profile and studio.

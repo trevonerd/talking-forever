@@ -31,4 +31,4 @@ def tree(folder,prefix):
 files=("TalkingForever.toc","Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua","Bindings.xml","Microphone.tga","MicrophoneGlyph.tga","LICENSE")
 archive(args.release/"TalkingForever-0.4.1-addon.zip",
         [(base/"TalkingForever"/f,Path("TalkingForever")/f) for f in files])
-archive(args.release/"TalkingForever-0.4.2-windows-x64.zip",tree(args.portable,"TalkingForever"))
+archive(args.release/"TalkingForever-0.4.3-windows-x64.zip",tree(args.portable,"TalkingForever"))

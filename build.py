@@ -20,7 +20,8 @@ args = [sys.executable,"-m","PyInstaller","--noconfirm","--windowed","--onedir",
     "--exclude-module","torch","--exclude-module","transformers","--exclude-module","av",
     "--exclude-module","matplotlib","--exclude-module","scipy","--exclude-module","IPython",
     "--exclude-module","lupa","--exclude-module","pygame","--add-binary",str(library_path())+";.",
-    "--add-data",str(project/"TalkingForever"/"Microphone.tga")+";TalkingForever",
+    "--add-data",str(project/"companion"/"microphone.png")+";.",
+    "--add-data",str(project/"companion"/"wordmark.png")+";.",
     "--add-data",str(project/"companion"/"watchtower.png")+";.",
     "--hidden-import","PIL.TgaImagePlugin","--icon",str(project/"companion"/"microphone.ico")]
 build.mkdir(parents=True,exist_ok=True)

@@ -53,7 +53,10 @@ def build_window(app):
     hero=tk.Canvas(app.dashboard,width=624,height=164,highlightthickness=0,bg=BG)
     hero.pack(fill="x")
     hero.create_image(0,0,anchor="nw",image=app.banner_image)
-    hero.create_text(26,74,text="Talking Forever",fill="#f6e3b4",anchor="w",font=("Georgia",29))
+    with Image.open(assets/"wordmark.png") as wordmark:
+        wordmark.thumbnail((372, 60), Image.Resampling.LANCZOS)
+        app.wordmark_image = ImageTk.PhotoImage(wordmark, master=root)
+    hero.create_image(24,74,anchor="w",image=app.wordmark_image)
     app.route_label=hero.create_text(28,119,fill="#e5ebdf",anchor="w",font=("Segoe UI",10))
     app.hero=hero
     tk.Frame(app.dashboard,height=2,bg="#95784f").pack(fill="x")

@@ -36,8 +36,8 @@ STATES = {
 }
 @lru_cache(maxsize=1)
 def microphone_art():
-    assets = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
-    with Image.open(assets / "TalkingForever" / "Microphone.tga") as artwork:
+    assets = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    with Image.open(assets / "microphone.png") as artwork:
         return artwork.convert("RGBA")
 
 @lru_cache(maxsize=32)

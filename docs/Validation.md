@@ -1,3 +1,7 @@
+# Release validation · 0.4.3
+
+The 40-test suite passed. The [Windows executable report](release-0.4.3-check.json) covers tray startup, the English/Italian dashboard, local transcription and translation, and the final word of an Italian recording. The dashboard screenshot in the README shows the shared wordmark at its native display size.
+
 # Release validation · 0.4.2
 
 The Windows test suite covers 40 cases. The [packaged executable report](release-0.4.2-check.json) records the live English/Italian interface switch, tray startup, speech and translation fixtures, and recovery of the final word after early microphone release.

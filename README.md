@@ -13,7 +13,7 @@ Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, re
 
 ## Install
 
-The current release pairs **Windows companion 0.4.2** with **addon 0.4.1**. It targets the Windows x64 Forever client, build **1.60.1.71139**, product `wowf`, interface `16001`.
+The current release pairs **Windows companion 0.4.3** with **addon 0.4.1**. It targets the Windows x64 Forever client, build **1.60.1.71139**, product `wowf`, interface `16001`.
 
 1. Download both ZIP files from the release. Extract the addon into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
 2. Extract the Windows ZIP to its own folder outside the game directory. Keep the full folder together and launch `TalkingForever.exe`. The portable download is about **752 MB** and includes the Balanced and Quality speech models and both translation directions.
