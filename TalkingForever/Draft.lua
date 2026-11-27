@@ -1,0 +1,80 @@
+local _, TF = ...
+local last
+local function readable(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+local function context(box)
+    local kind = box:GetChatType()
+    if not readable(kind) or not TF.labels[kind] then return end
+    local dest = {kind=kind}
+    if kind == "WHISPER" then
+        dest.target = box:GetTellTarget()
+        if not readable(dest.target) or not dest.target or dest.target == "" then return end
+    elseif kind == "CHANNEL" then
+        local target = box:GetChannelTarget()
+        if not readable(target) then return end
+        local id, name = GetChannelName(target)
+        if not readable(id) or not readable(name) or not id or id == 0 or not name then return end
+        dest.target = name
+    end
+    return dest
+end
+
+TF.context = context
+function TF.remember(box)
+    -- Only routing metadata lives in memory for this login.
+    last = context(box)
+end
+
+function TF.available(dest)
+    if not dest then return false end
+    local kind = dest.kind
+    if kind == "CHANNEL" then
+        local id, name = GetChannelName(dest.target or "")
+        return id and id > 0 and name == dest.target
+    elseif kind == "WHISPER" then return readable(dest.target) and type(dest.target) == "string" and dest.target ~= ""
+    elseif kind == "PARTY" then return IsInGroup(LE_PARTY_CATEGORY_HOME)
+    elseif kind == "RAID" then return IsInRaid(LE_PARTY_CATEGORY_HOME)
+    elseif kind == "INSTANCE_CHAT" then return IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+    elseif kind == "GUILD" or kind == "OFFICER" then return IsInGuild()
+    end
+    return kind == "SAY" or kind == "YELL"
+end
+
+local function prepare(dest)
+    if not TF.db.enabled then return end
+    if InCombatLockdown() then
+        TF.notice("Use the native chat box in combat.", "In combattimento usa la chat di gioco.")
+        return
+    end
+    local active = ChatFrameUtil.GetActiveWindow()
+    if active and active:HasFocus() then
+        if not context(active) or not readable(active:GetText()) or active:GetText():match("^%s*/") then
+            TF.notice("Choose a normal chat draft before pasting.", "Prima di incollare scegli una normale chat.")
+            return
+        end
+        active:HighlightText(0,0)
+        active:SetCursorPosition(#active:GetText())
+        if TF.prepareAppend then TF.prepareAppend(active) end
+        return
+    end
+    if dest and dest.kind == "LAST" then dest = last end
+    if not TF.available(dest) then TF.choose(); return end
+    local box = ChatFrameUtil.ChooseBoxForSend(DEFAULT_CHAT_FRAME)
+    -- Avoid repurposing hidden drafts or a dedicated whisper tab.
+    if not box or box.disableActivate or not readable(box:GetText()) or box:GetText() ~= "" or
+       box.chatFrame and (box.chatFrame.isTemporary or box.chatFrame.privateMessageList) then
+        TF.notice("Open the intended chat yourself to preserve its draft.", "Apri la chat desiderata per mantenere la bozza.")
+        return
+    end
+    ChatFrameUtil.ActivateChat(box)
+    if not box:HasFocus() then return end
+    box:SetChatType(dest.kind)
+    if dest.kind == "WHISPER" then box:SetTellTarget(dest.target)
+    elseif dest.kind == "CHANNEL" then box:SetChannelTarget(dest.target) end
+    box:UpdateHeader()
+end
+TF.prepare = prepare
+function TalkingForever_OpenDraft()
+    if TF.db and TF.db.enabled then prepare({kind=TF.db.destination}) end
+end

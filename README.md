@@ -1,0 +1,36 @@
+# Talking Forever
+
+Dictate into the native chat in **World of Warcraft: Forever**. Speak, pause, review the draft and press **Enter** to send. A small WoW addon works with a Windows companion that transcribes locally and can translate between Italian and English.
+
+**[Download the latest release](https://github.com/trevonerd/talking-forever/releases/latest)** · [User guide](docs/UserGuide.md) · [Build from source](docs/Development.md) · [Changelog](CHANGELOG.md)
+
+![Talking Forever desktop companion with microphone controls and the English interface](docs/companion.png)
+
+## Install
+
+The current release pairs **Windows companion 0.4.2** with **addon 0.4.1**. It targets the Windows x64 Forever client, build **1.60.1.71139**, product `wowf`, interface `16001`.
+
+1. Download both ZIP files from the release. Extract the addon into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
+2. Extract the Windows ZIP to its own folder outside the game directory. Keep the full folder together and launch `TalkingForever.exe`. The portable download is about **752 MB** and includes the Balanced and Quality speech models and both translation directions.
+3. Enable **Talking Forever** in the WoW AddOns list. Open the intended chat outside combat, toggle listening and speak. A short pause ends a phrase. You can continue talking while it is translated.
+4. Review the draft and press **Enter** to send. The minimap microphone opens addon settings. The floating microphone starts listening and can open the configured chat.
+
+## Controls
+
+| Action | Default |
+| --- | --- |
+| Hold to talk | Mouse 4 |
+| Toggle continuous listening | Ctrl + Space |
+| Cancel the phrase being recorded | Ctrl + Shift + M |
+
+Change keyboard, mouse or controller bindings under **Edit shortcuts**. Choose **English** or **Italiano** directly on the dashboard. Spoken language and translation direction are separate settings.
+
+## How delivery works
+
+Speech recognition and translation run on the PC. The companion pastes into the focused Forever chat and checks the addon's visible draft indicator before advancing the queue. If a paste stops partway, it can verify the prefix and resume at the missing characters. The user controls the recipient and sends the message.
+
+## Development
+
+The `TalkingForever/` directory contains the installable Lua addon. `companion/` contains the Python desktop app, and `tests/` covers the voice queue, Windows integration and addon behavior. Build and test instructions are in the [development guide](docs/Development.md). See the [validation notes](docs/Validation.md) for coverage and the [contributing guide](CONTRIBUTING.md) for reporting issues.
+
+Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https://github.com/trevonerd) for [Trevisoft](https://trevisoft.dev). Original code is distributed under the [MIT License](LICENSE). Bundled libraries and model weights have their own [licenses and attribution](THIRD-PARTY.md).

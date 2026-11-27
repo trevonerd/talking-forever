@@ -1,0 +1,4 @@
+<Bindings>
+  <Binding name="TALKINGFOREVER_DRAFT" header="TALKINGFOREVER">TalkingForever_OpenDraft()</Binding>
+  <Binding name="TALKINGFOREVER_SETTINGS" header="TALKINGFOREVER">TalkingForever_Settings()</Binding>
+</Bindings>

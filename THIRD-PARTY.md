@@ -1,0 +1,19 @@
+# Third-party software and models
+
+Talking Forever's addon Lua and companion application code are original MIT-licensed code. The reference addons were inspected for interoperability. No code or art from those addons is distributed here.
+
+| Component | Use and attribution |
+| --- | --- |
+| [Whisper](https://github.com/openai/whisper) | OpenAI's MIT-licensed multilingual models. Balanced is a whisper.cpp GGML Q5_1 conversion of base. Fast and Quality use corresponding tiny and small conversions. |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [pywhispercpp](https://github.com/absadiki/pywhispercpp) | MIT. GGML CPU inference, model loading and decode bindings. Model artifacts come from [the whisper.cpp model repository](https://huggingface.co/ggerganov/whisper.cpp). |
+| [Whisper.net.Runtime.Vulkan 1.9.1](https://www.nuget.org/packages/Whisper.net.Runtime.Vulkan/1.9.1) | MIT. Windows Vulkan libraries built from the same whisper.cpp commit as the Python binding. The library filename is adapted to the binding’s import name; the library contents are unchanged. Windows runtime DLLs retain their publisher’s terms. |
+| [OPUS-MT English → Italian](https://huggingface.co/Helsinki-NLP/opus-mt-en-it) | Language Technology Research Group, University of Helsinki. The original model card identifies Apache 2.0. The distributed INT8 conversion by rohanksaxena identifies CC BY 4.0. Quantization and CTranslate2 conversion are the converter's modifications. Talking Forever distributes these model bytes unaltered. [Conversion](https://huggingface.co/rohanksaxena/opus-mt-en-it/tree/3e2429fa40fc16061002f8f46f883e53d525aac9) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Helsinki-NLP OPUS-MT TC Big models | Italian–English and English–Italian translation by the University of Helsinki OPUS-MT team. Bundled quantized CTranslate2 conversions by VoragoStudios. Weights used as distributed, with accompanying attribution and CC BY 4.0 license. [IT→EN](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-it-en) · [EN→IT](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-it) · [IT→EN conversion](https://huggingface.co/VoragoStudios/gct-opus-mt-tc-big-it-en-ct2) · [EN→IT conversion](https://huggingface.co/VoragoStudios/gct-opus-mt-tc-big-en-it-ct2) |
+| [CTranslate2](https://github.com/OpenNMT/CTranslate2) and [SentencePiece](https://github.com/google/sentencepiece) | MIT translation runtime and Apache 2.0 tokenizer. Their upstream Windows wheels include runtime dependencies. |
+| [WebRTC VAD](https://github.com/wiseman/py-webrtcvad) | WebRTC's BSD-family voice activity detector, via the MIT-licensed py-webrtcvad wrapper and webrtcvad-wheels build. |
+| [sounddevice](https://github.com/spatialaudio/python-sounddevice) and [PortAudio](https://github.com/PortAudio/portaudio) | MIT-licensed microphone capture. |
+| [SDL2](https://github.com/libsdl-org/SDL/tree/SDL2) | zlib-licensed controller input library. The SDL2 DLL is taken unmodified from the pygame-ce Windows wheel. |
+| [CPython](https://github.com/python/cpython), Tcl/Tk, [NumPy](https://github.com/numpy/numpy), [Pillow](https://github.com/python-pillow/Pillow), [pystray](https://github.com/moses-palmer/pystray), CFFI and Python runtime dependencies | Bundled interpreter, UI, numeric processing, tray icon and native bindings. pystray is LGPLv3. Its unmodified source and license are included for replacement or rebuilding. |
+| [PyInstaller](https://github.com/pyinstaller/pyinstaller) | Bootloader under GPL with the PyInstaller distribution exception. The application and bundled components retain their respective licenses. |
+
+The licenses folder carries component notices, model attribution and upstream license texts. requirements-build.txt pins Python packages for this release. The executable is an unsigned, portable Windows build. Blizzard, World of Warcraft and Battle.net are trademarks of their owners.

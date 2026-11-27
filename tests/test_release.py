@@ -1,0 +1,423 @@
+import hashlib
+import io
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+from xml.etree import ElementTree
+
+import numpy as np
+from lupa.lua51 import LuaRuntime
+import sys
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"companion"))
+import platform_win as win
+import settings
+from speech import Segmenter, literal, pieces, acquire
+from session import Session
+from app import App
+
+class Recognition(unittest.TestCase):
+    def test_silence_and_quiet_noise(self):
+        s=Segmenter()
+        rng=np.random.default_rng(11)
+        for _ in range(200):
+            self.assertFalse(s.feed(rng.integers(-25,25,480,dtype="int16").tobytes(),True))
+        self.assertEqual(s.finish(),b"")
+        self.assertLessEqual(len(s.pre),8)
+
+    def test_literal_chunks(self):
+        self.assertEqual(literal(" \u200b/run\r\nfoo |H"),"／run foo ¦H")
+        data=literal("è"*175+" /run a"+"界"*130)
+        chunks=pieces(data)
+        self.assertTrue(all(len(x.encode())<=240 and not x.startswith("/") for x in chunks))
+        self.assertGreater(len(chunks),2)
+
+    def test_corrupt_download_never_promoted(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)
+            with patch("urllib.request.urlopen",return_value=io.BytesIO(b"bad")):
+                with self.assertRaises(ValueError):
+                    acquire("x",3,hashlib.sha256(b"yes").hexdigest(),"https://invalid",path,path,lambda *a:None)
+            self.assertFalse(list(path.iterdir()))
+
+    def test_offline_cached_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)
+            (path/"m").write_bytes(b"yes")
+            with patch("urllib.request.urlopen",side_effect=AssertionError):
+                self.assertEqual(acquire("m",3,hashlib.sha256(b"yes").hexdigest(),"",path,path,None),path/"m")
+
+class Controls(unittest.TestCase):
+    def test_invalid_or_overlapping_bindings(self):
+        for values in ({"pad_ptt":"LB+RB","pad_cancel":"LB"},{"key_copy":"Mouse4"},
+                       {"key_ptt":"Alt"},{"key_ptt":"F99"},{"pad_ptt":"B0"},{"pause_ms":2}):
+            with self.assertRaises(ValueError): settings.validate(dict(settings.DEFAULT,**values))
+
+    def test_corrupt_settings(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(settings,"HOME",Path(d)):
+            (Path(d)/"settings.json").write_text("[1,2]")
+            cfg,repaired=settings.load()
+            self.assertTrue(repaired)
+            self.assertEqual(cfg["mode"],"Always")
+
+    def test_poll_keyboard_mouse_and_controller(self):
+        inputs=win.Inputs.__new__(win.Inputs)
+        inputs.pads=Mock()
+        cfg=dict(settings.DEFAULT,key_ptt="Ctrl+Mouse4",pad_ptt="LB+RB")
+        def poll(pads,keys):
+            inputs.pads.poll.return_value=(pads,False)
+            with patch.object(win,"key_state",side_effect=lambda v:0x8000 if v in keys else 0):
+                return inputs.poll(cfg)[0]["ptt"]
+        self.assertFalse(poll([{"LB"},{"RB"}],[]))
+        self.assertTrue(poll([{"LB","RB"}],[]))
+        self.assertTrue(poll([], [0x11,5]))
+        self.assertFalse(poll([], [0x11,5,0x10]))
+        self.assertFalse(poll([],[]))
+
+    def test_alt_tab_suspends_capture_and_preserves_queue(self):
+        a=Mock()
+        a.events.empty.return_value=True
+        a.fg.check.return_value=False
+        a.was_game=True
+        a.inputs.poll.return_value=(dict.fromkeys(win.ACTIONS,False),[],False)
+        a.learn=None
+        a.cfg=settings.DEFAULT.copy()
+        a.copy_requested=False
+        a.manual_clip=None
+        a.exiting=True
+        a.session.update.return_value=False
+        a.source="game"
+        App.tick(a)
+        a.suspend_capture.assert_called_once()
+        a.mute.assert_not_called()
+
+    def test_ptt_edges_and_controller_removal(self):
+        a=Mock()
+        a.events.empty.return_value=True
+        a.fg.check.return_value=True
+        a.was_game=True
+        a.learn=a.dialog=None
+        a.cfg=settings.DEFAULT.copy()
+        a.copy_requested=False
+        a.manual_clip=None
+        a.exiting=True
+        a.hold_block=False
+        a.prev={}
+        a.session.update.return_value=False
+        a.session.trigger="hold"
+        a.session.release_at=None
+        for held,lost in ((True,False),(True,False),(False,False),(False,True)):
+            a.inputs.poll.return_value=({**dict.fromkeys(win.ACTIONS,False),"ptt":held},[],lost)
+            App.tick(a)
+        a.toggle.assert_called_once_with("hold")
+        a.session.release.assert_called_once_with()
+        a.suspend_capture.assert_called_once()
+        a.mute.assert_not_called()
+
+    def test_keyboard_shortcut_capture(self):
+        import os
+        from options import Options
+        view=Mock()
+        view.app.fg.pid=os.getpid()
+        view.app.learn=None
+        view.keyvars={"always":Mock()}
+        down=set()
+        with patch("options.key_state",side_effect=lambda vk:0x8000 if vk in down else 0):
+            Options.learn_key(view,"always")
+            for keys in ((17,),(17,32),(32,),()):
+                down=set(keys)
+                view.app.learn([])
+        view.keyvars["always"].set.assert_called_once_with("Ctrl+Space")
+        self.assertIsNone(view.app.learn)
+
+    def test_clipboard_clears_only_owned_sequence(self):
+        clip=win.Clipboard(1)
+        with patch.object(win,"clipboard_open",return_value=True),patch.object(win,"clipboard_close"),patch.object(win,"clipboard_empty") as clear,patch.object(win,"sequence",return_value=8):
+            clip.owned=7
+            clip.clear()
+            clear.assert_not_called()
+            clip.owned=8
+            clip.clear()
+            clear.assert_called_once()
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.s=Session(settings.DEFAULT.copy(),Mock())
+        self.addCleanup(self.s.close)
+        for _ in range(100):
+            self.s.update()
+            if self.s.ready: break
+            time.sleep(.001)
+
+    def result(self,data,tag=None):
+        job=object()
+        self.s.jobs.add(job)
+        result=("result",self.s.epoch if tag is None else tag,(job,data,None))
+        self.s.events.put(result)
+        self.s.update()
+        return result
+
+    def test_duplicate_and_cancel(self):
+        first=self.result("Ciao")
+        self.s.events.put(first)
+        self.s.update()
+        self.assertEqual(len(self.s.drafts),1)
+        self.result("Ciao")
+        self.assertEqual(len(self.s.drafts),2)
+        old=self.s.epoch
+        self.s.cancel()
+        self.result("late",old)
+        self.assertFalse(self.s.drafts)
+
+    def test_release_tail_and_cancel(self):
+        clock=[10.]
+        self.s.clock=lambda:clock[0]
+        with patch("session.sd.RawInputStream") as stream,patch.object(self.s,"submit") as submit:
+            self.s.start("hold")
+            self.s.seg.vad=Mock()
+            self.s.seg.vad.is_speech.return_value=True
+            frame=(np.ones(480,dtype="<i2")*3000).tobytes()
+            for _ in range(3): self.s.audio.put(frame)
+            self.s.release()
+            self.s.update()
+            self.assertTrue(self.s.stream)
+            self.s.audio.put(frame)
+            clock[0]+=.37
+            self.s.update()
+            submit.assert_called_once_with(frame*4)
+            stream.return_value.stop.assert_called_once()
+            self.s.start("hold")
+            self.s.release()
+            self.s.cancel()
+            self.assertIsNone(self.s.release_at)
+            self.assertEqual(submit.call_count,1)
+
+    def test_continuous_mode_splits_at_two_pauses(self):
+        self.s.read_draft=Mock(side_effect=["first","second"])
+        self.s.live_chat_only=lambda:True
+        self.s.cfg["pause_ms"]=450
+        voice=(np.ones(480,dtype="<i2")*3500).tobytes()
+        quiet=bytes(960)
+        with patch("session.sd.RawInputStream"),patch.object(self.s,"submit") as submit:
+            self.s.start("always")
+            self.s.seg.vad=Mock()
+            self.s.seg.vad.is_speech.side_effect=lambda frame,hz:frame==voice
+            captured=[]
+            submit.side_effect=lambda pcm:captured.append((self.s.origin,pcm))
+            for _ in range(2):
+                for frame in [voice]*9+[quiet]*15: self.s.audio.put(frame)
+                self.s.update()
+            self.assertEqual([route for route,pcm in captured],["first","second"])
+            self.assertEqual(submit.call_count,2)
+            self.assertEqual(self.s.trigger,"always")
+
+    def test_cancel_current_phrase_preserves_queue_and_resumes_after_silence(self):
+        self.result("frase precedente")
+        self.s.cfg["pause_ms"]=300
+        voice=(np.ones(480,dtype="<i2")*3500).tobytes()
+        quiet=bytes(960)
+        with patch("session.sd.RawInputStream"),patch.object(self.s,"submit") as submit:
+            self.s.start("always")
+            self.s.seg.vad=Mock()
+            self.s.seg.vad.is_speech.side_effect=lambda pcm,hz: pcm==voice
+            for _ in range(8): self.s.audio.put(voice)
+            self.assertTrue(self.s.discard_phrase())
+            for frame in [voice]*8+[quiet]*10: self.s.audio.put(frame)
+            self.s.update()
+            submit.assert_not_called()
+            self.assertEqual(self.s.drafts[0][0],"frase precedente")
+            self.assertEqual(self.s.trigger,"always")
+            for frame in [voice]*8+[quiet]*10: self.s.audio.put(frame)
+            self.s.update()
+            submit.assert_called_once()
+            self.s.stop(False)
+            self.s.start("hold")
+            self.s.release()
+            self.assertTrue(self.s.discard_phrase())
+            self.assertIsNone(self.s.stream)
+            self.assertIsNone(self.s.release_at)
+            self.assertEqual(len(self.s.drafts),1)
+            submit.assert_called_once()
+
+    def test_restart_unarmed_and_device_error(self):
+        self.assertIsNone(self.s.stream)
+        self.s.cfg["device"]="unavailable"
+        with patch("session.microphones",return_value={}):
+            self.s.start("always")
+        self.assertIsNone(self.s.stream)
+        self.assertIn("disconnected",self.s.error)
+
+    def test_manual_activation_stop(self):
+        with patch("session.sd.RawInputStream") as stream:
+            self.s.start("manual")
+            self.assertEqual(self.s.trigger,"manual")
+            self.s.stop(True)
+            stream.return_value.close.assert_called_once()
+            self.assertIsNone(self.s.trigger)
+
+class AddonTests(unittest.TestCase):
+    def setUp(self):
+        self.lua=l=LuaRuntime()
+        d=ROOT/"TalkingForever"
+        l.execute("""
+        ns={}; function GetLocale() return 'enUS' end
+        DEFAULT_CHAT_FRAME={AddMessage=function() end}
+        function IsInGroup() return false end; IsInRaid=IsInGroup; IsInGuild=IsInGroup
+        function InCombatLockdown() return combat end
+        function GetChannelName(v) if v=='Trade' or v==2 then return 2,'Trade' end return 0 end
+        box={k='SAY',value='',chatFrame={}}
+        function box:GetText() return self.value end; function box:GetChatType() return self.k end
+        function box:SetChatType(k) self.k=k end; function box:SetTellTarget(t) self.to=t end
+        function box:GetTellTarget() return self.to end; function box:GetChannelTarget() return self.ch end
+        function box:SetChannelTarget(c) self.ch=c end; function box:UpdateHeader() end
+        function box:HasFocus() return self.focus end; function box:HighlightText() end
+        function box:SetCursorPosition(n) self.caret=n end
+        ChatFrameUtil={GetActiveWindow=function() return box.focus and box end, ChooseBoxForSend=function() return box end,
+          ActivateChat=function(b) b.focus=true end}
+        """)
+        for name in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
+            source=(d/name).read_text("utf8")
+            loader=l.eval("assert(loadstring(...))",source)
+            if name!="Interface.lua": loader("TalkingForever",l.globals().ns)
+        l.execute("ns.db={enabled=true,destination='ASK'}; ns.choose=function() asked=true end")
+
+    def test_native_ui_initializes_in_both_locales(self):
+        for locale in ("itIT","enUS"):
+            l=LuaRuntime()
+            l.globals().locale=locale
+            l.execute("""
+              ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
+              local mapSize=160
+              function Minimap:GetWidth() return mapSize end
+              Minimap.GetHeight=Minimap.GetWidth
+              function Minimap:GetCenter() return 200,200 end
+              function Minimap:GetEffectiveScale() return .5 end
+              function UIParent:GetEffectiveScale() return 1 end
+              function UIParent:GetWidth() return 500 end
+              function UIParent:GetHeight() return 500 end
+              function Minimap:HookScript(k,cb) self[k]=cb end
+              function GetCursorPosition() return px,py end
+              function GetMinimapShape() return shape or 'ROUND' end
+              GameTooltip={Hide=function() end}
+              function GetLocale() return locale end
+              function tContains(t,v) for _,i in ipairs(t) do if i==v then return true end end end
+              function CreateFrame(kind,name,parent,template)
+                local f={scripts={}}
+                function f:SetText(v) if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
+                  if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end end
+                function f:HookScript(k,v) self.scripts[k]=v end
+                function f:Hide() self.shown=false end
+                function f:Show() self.shown=true end
+                function f:IsShown() return self.shown end
+                if kind=="EditBox" then capture=f end
+                function f:SetScript(k,v) self.scripts[k]=v end
+                function f:SetPoint(...) self.point={...} end
+                function f:SetupMenu(fn) self.menu=fn; dropdown=self end
+                function f:RegisterEvent(e) if e=='ADDON_LOADED' then loader=self end end
+                function f:CreateTexture() return CreateFrame('Texture') end
+                f.CreateMaskTexture=f.CreateTexture
+                function f:CreateFontString() return CreateFrame('Font') end
+                setmetatable(f,{__index=function() return function() end end})
+                if name=='TalkingForeverMapButton' then map=f end
+                return f
+              end
+              Settings={RegisterCanvasLayoutCategory=function(p,n)
+                  assert(n=='Talking Forever'); return {GetID=function() return 31 end} end,
+                RegisterAddOnCategory=function(c) registered=true end,
+                OpenToCategory=function(n) assert(n==31); opened=true end}
+              EventRegistry={RegisterCallback=function(self,ev,cb,owner) assert(owner~=nil) end}
+              InCombatLockdown=function() return false end
+              ChatFrameUtil={GetActiveWindow=function() return nil end}
+              """)
+            for file in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
+                l.eval("assert(loadstring(...))",(ROOT/"TalkingForever"/file).read_text("utf8"))("TalkingForever",l.globals().ns)
+            l.execute("loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever');assert(registered and TalkingForeverDB.enabled);map.scripts.OnClick(map,'RightButton');assert(opened);opened=false;map.scripts.OnClick(map,'LeftButton');assert(opened);SlashCmdList.TALKINGFOREVER('')")
+            l.execute("""
+              function IsShiftKeyDown() return false end
+              function IsControlKeyDown() return true end
+              function IsAltKeyDown() return false end
+              function GetBindingAction(k) assert(k=="CTRL-J");return "JUMP" end
+              function GetBindingText(k) return "Ctrl+J" end
+              BINDING_NAME_JUMP="Jump"
+              tester.scripts.OnClick(tester)
+              assert(capture:IsShown())
+              capture.scripts.OnKeyDown(capture,"J")
+              assert(not capture:IsShown() and lastCheck:find("Jump"))
+              local choices={}
+              dropdown.menu(dropdown,{CreateRadio=function(_,label,checked,choose,value)
+                  choices[value]={checked=checked,choose=choose}
+              end})
+              assert(choices.ASK.checked("ASK"))
+              choices.GUILD.choose("GUILD")
+              assert(TalkingForeverDB.destination=="GUILD" and choices.GUILD.checked("GUILD"))
+              assert(math.abs(math.sqrt(map.point[4]^2+map.point[5]^2)-66)<.001)
+              opened=false
+              map.scripts.OnMouseDown(map); map.scripts.OnDragStart(map)
+              px,py=4600,100
+              map.scripts.OnUpdate(map); map.scripts.OnDragStop(map)
+              assert(map.scripts.OnUpdate==nil and math.abs(map.point[4]-66)<.001)
+              assert(TalkingForeverDB.mapGap==nil and TalkingForeverDB.mapAngle==0)
+              map.scripts.OnClick(map,'LeftButton'); assert(not opened)
+              map.scripts.OnMouseDown(map); map.scripts.OnClick(map,'LeftButton'); assert(opened)
+              shape='SQUARE';px,py=105,105
+              map.scripts.OnDragStart(map);map.scripts.OnDragStop(map)
+              assert(math.abs(map.point[4]-66)<.001 and math.abs(map.point[5]-66)<.001)
+              TalkingForeverDB.mapGap=900
+              loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
+              assert(TalkingForeverDB.mapGap==nil and math.abs(map.point[5]-66)<.001)
+              function Minimap:GetWidth() return 128 end
+              shape='ROUND';Minimap.OnSizeChanged()
+              assert(math.abs((map.point[4]/50)^2+(map.point[5]/66)^2-1)<.001)
+            """)
+
+    def test_draft_route_invalidates_on_recipient_change_and_combat(self):
+        self.lua.execute("""
+          function box:HookScript(k,f) self[k]=f end
+          function box:IsVisible() return true end; function box:IsPassword() return false end
+          box.IsSecureText=box.IsPassword; box.IsInIMECompositionMode=box.IsPassword
+          function box:GetCursorPosition() return #self.value end
+          function box:GetMaxBytes() return 255 end; box.GetMaxLetters=box.GetMaxBytes
+          function box:GetNumLetters() return #self.value end
+          IsMouseButtonDown=box.IsPassword; IsShiftKeyDown=box.IsPassword; IsControlKeyDown=box.IsPassword
+          box.focus=true;box.k='WHISPER';box.to='Alba'
+          a,rev,n,room,flags=ns.draftStatus(); assert(a and n==0 and room==255 and flags==1)
+          box.value=' '; c,rev,n,room,flags=ns.draftStatus()
+          assert(c==a and n==1 and room==254 and flags==1)
+          box.value='   '; c,rev,n,room,flags=ns.draftStatus()
+          assert(n==3 and room==252 and flags==1)
+          box.value='ciao '; c,rev,n,room,flags=ns.draftStatus()
+          assert(n==5 and flags==4)
+          box.value='';ns.draftStatus()
+          box.to='Marco'; b=ns.draftStatus(); assert(a~=b)
+          box.value='hello'; c,rev,n,room,flags=ns.draftStatus(); assert(c==b and flags==6)
+          ns.prepareAppend(box);c,rev,n,room,flags=ns.draftStatus(); assert(flags==7 and room==250)
+          box:OnMouseDown();c,rev,n,room,flags=ns.draftStatus(); assert(flags==2)
+          box.value='/run test'; assert(ns.draftStatus()==nil)
+          box.value='';combat=true;assert(ns.draftStatus()==nil)
+          combat=false;box.focus=false;assert(ns.draftStatus()==nil)
+        """)
+
+    def test_focused_whisper(self):
+        self.lua.execute("box.focus=true; box.k='WHISPER'; box.to='Alba'; box.value='Existing'; TalkingForever_OpenDraft(); assert(box.caret==8 and box.k=='WHISPER' and box.to=='Alba' and box.value=='Existing')")
+
+    def test_last_private_and_custom_channel(self):
+        self.lua.execute("box.k='WHISPER'; box.to='Alba';ns.remember(box); box.to=nil;box.k='SAY';ns.prepare({kind='LAST'});assert(box.to=='Alba' and box.k=='WHISPER');box.focus=false;ns.prepare({kind='CHANNEL',target='Trade'});assert(box.ch=='Trade' and box.k=='CHANNEL')")
+
+    def test_unknown_context_or_unavailable_party(self):
+        self.lua.execute("ns.prepare({kind='LAST'});assert(asked and not box.focus);asked=false;ns.prepare({kind='PARTY'});assert(asked and not box.focus);asked=false;ns.prepare({kind='CHANNEL',target='Missing'});assert(asked and not box.focus)")
+
+    def test_existing_inactive_command_and_combat(self):
+        self.lua.execute("box.value='Existing';ns.prepare({kind='YELL'});assert(not box.focus and box.value=='Existing');box.focus=true;box.value='/run ';TalkingForever_OpenDraft();assert(not box.caret);box.focus=false;box.value='';combat=true;ns.prepare({kind='YELL'});assert(not box.focus)")
+
+    def test_archive_manifest_and_bindings(self):
+        folder=ROOT/"TalkingForever"
+        toc=(folder/"TalkingForever.toc").read_text("utf8").splitlines()
+        self.assertIn("## Interface: 16001",toc)
+        for f in toc:
+            if f and not f.startswith("#"): self.assertTrue((folder/f).is_file())
+        self.assertEqual(len(ElementTree.parse(folder/"Bindings.xml").getroot()),2)
+
+if __name__=="__main__":
+    unittest.main(verbosity=2)

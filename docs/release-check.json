@@ -1,0 +1,96 @@
+{
+  "settings_tabs": 3,
+  "tray_started_idle": true,
+  "sdl_initialized": true,
+  "connected_pads": 0,
+  "input_endpoints": 50,
+  "vulkan_device_available": true,
+  "readings": [
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.087,
+      "elapsed_s": 0.965,
+      "cpu_s": 3.797
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "off",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto! Ci vediamo davanti alla porta del castello.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 0.961,
+      "cpu_s": 3.828
+    },
+    {
+      "fixture": "en-US",
+      "language": "auto",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 1.861,
+      "cpu_s": 7.375
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "en",
+      "backend": "CPU",
+      "text": "The group is ready! We see us in front of the castle door.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 0.962,
+      "cpu_s": 3.891
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "it",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto. Incontriamoci all'entrata di Dungeon.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.342,
+      "elapsed_s": 1.027,
+      "cpu_s": 4.781
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.166,
+      "elapsed_s": 0.052,
+      "cpu_s": 0.109
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 0.029,
+      "cpu_s": 0.016
+    }
+  ],
+  "peak_working_set_MiB": 482.7,
+  "ok": true
+}

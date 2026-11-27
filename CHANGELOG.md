@@ -1,0 +1,55 @@
+# Changelog
+
+## 0.4.2
+
+The Windows companion defaults to English. The dashboard language selector switches between English and Italian immediately and saves the choice. The footer credits Marco Trevisani (trevonerd) for Trevisoft and links to the author, GitHub profile and studio.
+
+## 0.4.1
+
+The minimap glyph, background and visible opening of the Blizzard tracking ring share a common center at both button sizes.
+
+## 0.4.0
+
+The minimap uses the native tracking border around the microphone glyph. WoW chat destinations now use a dropdown, and the shortcut checker accepts a physical key or button. The desktop dashboard groups three voice actions and shows the queued draft when needed. Cancelling a recording preserves earlier phrases and continuous listening resumes after the pause.
+
+## 0.3.6
+
+A stable partial paste with a matching UTF-8 prefix resumes at the next missing character. Clearing the draft restarts the unconfirmed phrase. Later recordings continue after receipt of the full phrase.
+
+## 0.3.5
+
+Both microphone buttons use the simplified circular microphone. The minimap button opens settings and stays on the map rim. A click on the floating Windows microphone starts capture and requests the configured chat through the addon’s native draft binding.
+
+## 0.3.4
+
+The companion delivers translated phrases in order using native paste. The addon acknowledges each draft with a length and a text checksum. Reopening the same destination resumes eligible phrases. Switching windows preserves queued phrases and pending translations. Insert queue here selects a new destination, and Copy queue groups waiting phrases for manual paste.
+
+## 0.3.3 · 2026-11-27
+
+The minimap launcher uses Blizzard's microphone glyph, tracking border and zoom-button highlight. Drag it around the outside edge or farther away. The saved position follows minimap scale and size. The destination setting explains how an open draft takes precedence and how Last chat used handles a whisper.
+
+## 0.3.2 · 2026-11-27
+
+The addon accepts a focused chat box containing only whitespace as a new voice draft. Its existing bytes still count toward the capacity and delivery receipt. In particular, a space left by the listening shortcut no longer sends the first phrase to clipboard recovery. The 0.3.2 companion also waits briefly if the badge disappears or no character has been dispatched yet. It consumes an insertion only after the draft acknowledges the new text length, then proceeds to the next translated phrase. Up to 16 audio segments can await processing.
+
+## 0.3.1 · 2026-11-27
+
+A bronze microphone medallion now identifies Talking Forever on the minimap, in the addon list, on the Windows tray and in the microphone overlay. A colored lamp on the companion icon indicates its current state.
+
+<details><summary>Illustrazione · prompt ImageGen</summary>
+
+Create a single original square game UI icon for Talking Forever, Warcraft-style hand-painted inventory art. An immediately recognizable upright vintage speaking microphone forged by a dwarven artisan, front facing, slightly faceted, with a squat capsule grille of THREE unmistakable broad horizontal dark vents, warm ivory highlights on aged gilded bronze, a cool turquoise arcane glow behind the slots, and massive brass U-shaped swivel cradle, short stem, broad foot. Set within a fully round dark petrol enamel medallion with a subtly beveled, worn hammered brass rim. Strong classic fantasy brush strokes, angular metal facets, heroic silhouette readable at 28px, tiny restrained blue reflected light. The microphone fills 80% of the medallion and the medallion fills 95% of the square with transparent corners. No text, no lettering, no logos, no UI widgets, no status dot. Single straight-on circular badge on real transparent background.
+
+</details>
+
+## 0.3.0 · 2026-11-27
+
+Continuous listening appends successive utterances to the same confirmed draft. Recovery phrases no longer block the queue. Shortcuts can be captured from the main window. Hold-to-talk retains 360 ms after release. The package includes Whisper Small and dedicated Italian–English OPUS-MT TC Big models in both directions.
+
+## 0.2.0 · 2026-11-26
+
+Open the intended chat, dictate and press Enter to send the reviewed draft. The addon displays a localized focus indicator. The companion verifies that the same foreground draft still has room and confirms the length after insertion. F9 remains available for manual recovery.
+
+## 0.1.0 · 2026-11-26
+
+First Windows x64 build targeting Forever 1.60.1, interface 16001. Includes a native chat destination chooser, keyboard and gamepad bindings, local multilingual dictation, continuous listening, an optional microphone overlay, and offline translation for Italian and English. Clipboard paste and message submission are player-controlled.

@@ -1,0 +1,58 @@
+# Talking Forever
+
+Local voice dictation for World of Warcraft: Forever 1.60.1 on Windows x64. The addon prepares native chat. The portable companion records and transcribes on the PC. It fills the open chat draft. Review the words, then press Enter to send.
+
+Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https://github.com/trevonerd) for [Trevisoft](https://trevisoft.dev).
+
+The Windows companion opens in English on a new installation. Select **English** or **Italiano** under **Interface language** on the dashboard. The choice takes effect immediately. Spoken language and translation are configured separately under Speech.
+
+## First message
+
+1. Open TalkingForever.exe in the Windows companion folder. Keep its adjacent _internal and models folders together. The Balanced and Quality speech models and both OPUS-MT TC Big translation directions are included in the portable build.
+2. Start the Forever client and enable **Talking Forever** in its AddOns list. In game, open **Settings → AddOns → Talking Forever** or enter **/tf**. The destination only applies when the floating microphone or Open chat for dictation opens a new chat. Last chat used reopens the last channel or whisper recipient you wrote to during this login. After /reload or if that destination is unavailable, the addon asks you to choose. Click the minimap microphone to open addon settings. Drag it around the inside rim to change its saved angle.
+3. Open an empty chat in the intended channel. For a whisper, open the recipient first. Outside combat, the addon displays **Voice draft** near the top-left of the game window.
+4. Press **Ctrl+Space** once, or click the floating microphone in continuous mode. Speak, pause for about **750 ms**, and continue. Each completed phrase appends to the same open draft with a space. You can begin the next phrase while the previous one is being transcribed.
+5. Press **Enter** when the visible message is complete. Open the next chat and speak again. Listening stays armed while the game stays in front. Press **Ctrl+Space** again to stop. Silence length is configurable in **Settings → Advanced**.
+6. Use **Shortcuts** in the companion window, click the shortcut you want to change, press and release your keys or side mouse button, and click **Save**. The keyboard, mouse and controller mappings are independent. Hold-to-talk is also available (default **Mouse4**).
+
+The companion pastes one phrase at a time through the Windows clipboard. It waits for the addon to acknowledge the draft before advancing. If a paste stops partway, the companion verifies the visible prefix and pastes the remaining characters. Clearing the same draft starts the unconfirmed phrase again. When a phrase does not fit, send the draft with Enter and reopen the same destination. Losing game focus stops recording and keeps completed phrases and pending translations in memory.
+
+**Ctrl+Shift+J** assigns the ready queue to the currently open chat. Use an empty chat for recovery if a previous paste is uncertain. **Copy queue** (default **Ctrl+Shift+C**, also available in the companion and by right-clicking the floating mic) transfers consecutive whole phrases that fit in a 255-byte message to the clipboard. Check the draft and paste with Ctrl+V. Remaining phrases stay queued. To append to your own existing text, use the addon's **Open chat for dictation** binding.
+
+**Ctrl+Shift+M** cancels the phrase currently being recorded. In continuous mode, pause before the next phrase. Earlier phrases retain their place. Mute and discard is available in the tray menu. Closing the companion window minimizes it to the notification area. Choose **Exit** to quit.
+
+## Controller and mouse
+
+- In companion **Settings → Controls**, select the controller field for Talk, Toggle listening, or Cancel this phrase. Expand queue recovery for Insert queue here and Copy queue. Hold the desired buttons together and release. Use different controls for each action. Recognized SDL gamepads expose named buttons and triggers. Generic devices expose numbered buttons.
+- With the companion in front, mapped controllers use D-pad Up/Down for focus, Left/Right to change a selection, A to activate a button, B to cancel, and LB/RB for settings tabs. In WoW, use the native gamepad chat controls. Assign **Open chat for dictation** using WoW's own bindings if desired.
+- For controller dictation, open the intended native chat, record with your Talk binding and confirm the visible draft with WoW's native Send control. Manual clipboard recovery requires a Paste mapping or a keyboard.
+- The floating microphone appears over a windowed or borderless Forever client. Click to open the configured chat and start listening, click again to finish, right-click to copy, middle-click to cancel the current phrase. Drag it to move. Hide, lock or reset it in companion settings.
+- Grey is idle, green is listening, red is recording, yellow is preparing or transcribing, blue means a phrase awaits copying, and purple indicates an error. Open the tray window for the exact state, queue and first phrase.
+- Use the addon's **Test a shortcut** button and press a key combination to see its WoW action. The companion also rejects overlapping bindings within its own controls. It observes keys without taking them away from the game.
+
+## Speech and privacy
+
+Select a microphone, spoken language or automatic detection. Add character names to **Names and vocabulary** as recognition hints. Whisper supplies punctuation. Try **Fast** (32 MB), **Balanced** (60 MB) or **Quality** (190 MB). Switching to an uninstalled profile fetches a pinned, hash-verified model with progress. CPU is the default. Auto uses the bundled Vulkan runtime on a compatible driver and falls back to CPU when unavailable. The first GPU decode can take longer while the driver prepares shaders.
+
+For Italian voice to English text, select **Italiano** as the spoken language and English as the translation target. For English voice to Italian text, select English → Italian. Both paths use dedicated OPUS-MT TC Big models. Other source languages and automatic language selection retain Whisper speech-to-English translation. Select the Quality speech profile for Whisper Small. All recognition and translation run locally.
+
+During draft delivery the companion samples a 24 × 54 pixel addon indicator. It contains a temporary draft identifier, a destination identifier, revision, rolling text checksum and space information. Screen samples stay in memory. The companion checks the foreground chat before issuing the Windows paste shortcut. You control the native Send action.
+
+Always On starts off every launch. Ordinary gameplay capture requires the Forever client in front. A manual desktop microphone test runs only while the companion has focus. The app keeps audio in memory, retains up to 16 unsent phrase parts until insertion, manual copy, discard or exit, and splits long translations at 240 UTF-8 bytes. A busy inference or draft queue is reported. The app requests exclusion from Windows clipboard history and cloud sync. Each automatic or manual paste replaces the clipboard text. The app clears its own clipboard after 90 seconds, on mute or on exit. Other clipboard readers can access a phrase while it is there. WoW controls the history of messages you actually send.
+
+## Installation, update and removal
+
+- **This installation** targets the TalkingForever folder immediately beneath the Forever client's Interface/AddOns directory. The TOC, four Lua files, Bindings.xml and license belong at that level.
+- **Manual installation**. Extract the addon ZIP into the Forever client's Interface/AddOns folder. Open the portable companion from its own Windows folder. Keep it outside AddOns. A terminal, developer tools and API keys are unnecessary.
+- **Scripted installation**. The source package includes install-addon.ps1. Its optional -Client argument accepts the path to the _forever_ client. It verifies the product and installed files. It updates only the listed addon files.
+- **Update**. Exit the companion. Replace its portable folder and install the new addon ZIP in the same location. Restart WoW to discover a newly installed addon. If automatic startup was enabled and you move the executable, disable startup first and re-enable it at the new location.
+- **Uninstall**. Disable Start at Windows sign-in if enabled, exit the tray app, and remove its portable folder and the single TalkingForever addon directory. Optional desktop preferences, downloaded models and timing logs reside in %LOCALAPPDATA%\TalkingForever. WoW stores TalkingForeverDB in its usual account SavedVariables.
+- **Troubleshooting**. If the microphone fails, select a currently connected Windows input and check Windows microphone access. If the game overlay is hidden, use a borderless or windowed display. A model checksum failure can be repaired by restoring the models folder from the package or by running with internet access for a verified download. The tray window displays errors. Re-select the model and save to retry.
+
+## Avvio rapido
+
+In WoW fai clic sul microfono mobile per aprire la chat configurata e iniziare ad ascoltare. Un secondo clic termina l’ascolto. Il microfono sulla minimappa apre le impostazioni e si sposta lungo il bordo. In alternativa apri la chat e premi **Ctrl+Spazio** una volta o fai clic sul microfono in modalità continua. Detta, fai una breve pausa e continua a parlare: ogni frase viene aggiunta alla bozza. Premi **Invio** quando hai finito. Riapri la chat per il messaggio successivo; l’ascolto resta attivo. **Cambia tasti** nell’app permette di registrare una nuova combinazione o un pulsante laterale del mouse. Puoi regolare la pausa in **Impostazioni → Avanzate**. Per tradurre verso l’inglese con OPUS-MT TC Big seleziona **Italiano** come lingua parlata.
+
+Se due frasi sono pronte, vengono incollate in ordine nella stessa bozza. Per spostare la coda su una chat vuota diversa, aprila e premi **Ctrl+Maiusc+J**. Per recuperare il testo negli appunti, usa **Copia coda** o **Ctrl+Maiusc+C**, controlla la bozza e premi **Ctrl+V**.
+
+See [the feasibility review](Research.md) for the feasibility matrix, [the development guide](Development.md) for architecture and builds, and [the validation notes](Validation.md) for test evidence and in-game checks. Original code is MIT licensed. Third-party notices and model attribution accompany the Windows build.

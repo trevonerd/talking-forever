@@ -1,0 +1,54 @@
+{
+  "previous": [
+    {
+      "pair": "it-en",
+      "fixture": "fixtures",
+      "text": "The group is ready! We see us in front of the castle door.",
+      "seconds": 1.08
+    },
+    {
+      "pair": "it-en",
+      "fixture": "extra03",
+      "text": "Wait for the guard before opening the door.",
+      "seconds": 0.55
+    },
+    {
+      "pair": "en-it",
+      "fixture": "fixtures",
+      "text": "Il gruppo è pronto. Incontriamoci all'entrata di Dungeon.",
+      "seconds": 1.17
+    },
+    {
+      "pair": "en-it",
+      "fixture": "extra03",
+      "text": "Aspetta il guaritore prima di aprire la porta.",
+      "seconds": 0.61
+    }
+  ],
+  "current": [
+    {
+      "pair": "it-en",
+      "fixture": "fixtures",
+      "text": "The group is ready. I'll meet you in front of the castle door.",
+      "seconds": 4.28
+    },
+    {
+      "pair": "it-en",
+      "fixture": "extra03",
+      "text": "Wait for the healer before you open the door.",
+      "seconds": 2.38
+    },
+    {
+      "pair": "en-it",
+      "fixture": "fixtures",
+      "text": "Il gruppo è pronto. Ci vediamo all'ingresso del dungeon.",
+      "seconds": 4.58
+    },
+    {
+      "pair": "en-it",
+      "fixture": "extra03",
+      "text": "Aspetta il guaritore prima di aprire la porta.",
+      "seconds": 2.31
+    }
+  ]
+}
