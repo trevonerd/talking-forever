@@ -219,9 +219,9 @@ class Engine:
         for tokens, limit, result in zip(inputs, limits, results, strict=True):
             words = result.hypotheses[0]
             if len(words) >= limit or len(words) > 3 * len(tokens) + 6:
-                raise ValueError("Translation too long / Traduzione troppo lunga")
+                raise ValueError("Translation too long")
             sentence = target.decode(words).strip()
             if not sentence:
-                raise ValueError("Incomplete translation / Traduzione incompleta")
+                raise ValueError("Incomplete translation")
             translated.append(sentence)
         return " ".join(translated)
