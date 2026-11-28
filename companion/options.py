@@ -49,11 +49,16 @@ class Options:
         self.select(general,"mode","Microphone click","Clic sul microfono",
                     {"PTT":self.t("Record one phrase","Registra una frase"),"Always":self.t("Continuous listening","Ascolto continuo")})
         fill=self.check(general,"autofill","Fill the open chat draft","Inserisci il testo nella chat aperta")
+        send_ptt=self.check(general,"ptt_auto_send","Send automatically on PTT release","Invia automaticamente al rilascio del PTT")
+        send_continuous=self.check(general,"continuous_auto_send","Send automatically when stopping continuous listening",
+                                   "Invia automaticamente quando fermi l’ascolto continuo")
         later=self.check(general,"open_after","Open chat after hands-free recording","Apri la chat dopo la registrazione a mani libere")
         copy=self.check(general,"autocopy","Auto-copy in clipboard-only mode","Copia automaticamente in modalità solo appunti")
         def update_controls():
             autofill=self.values["autofill"].get()
             copy.state(["disabled"] if autofill else ["!disabled"])
+            send_ptt.state(["!disabled"] if autofill else ["disabled"])
+            send_continuous.state(["!disabled"] if autofill else ["disabled"])
             later.state(["!disabled"] if autofill else ["disabled"])
         fill.configure(command=update_controls)
         update_controls()

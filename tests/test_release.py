@@ -72,6 +72,22 @@ class Controls(unittest.TestCase):
             self.assertTrue(repaired)
             self.assertEqual(cfg["mode"],"Always")
 
+    def test_auto_send_preferences_are_independent_and_default_off(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(settings,"HOME",Path(d)):
+            path=Path(d)/"settings.json"
+            path.write_text('{"mode":"PTT","ptt_auto_send":true}',encoding="utf8")
+            cfg,repaired=settings.load()
+            self.assertFalse(repaired)
+            self.assertEqual(cfg["mode"],"PTT")
+            self.assertTrue(cfg["ptt_auto_send"])
+            self.assertFalse(cfg["continuous_auto_send"])
+            cfg.update(ptt_auto_send=False,continuous_auto_send=True)
+            settings.save(cfg)
+            cfg,repaired=settings.load()
+            self.assertFalse(repaired)
+            self.assertFalse(cfg["ptt_auto_send"])
+            self.assertTrue(cfg["continuous_auto_send"])
+
     def test_poll_keyboard_mouse_and_controller(self):
         inputs=win.Inputs.__new__(win.Inputs)
         inputs.pads=Mock()

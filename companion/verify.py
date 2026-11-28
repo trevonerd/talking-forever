@@ -71,6 +71,9 @@ def run(model_dir, fixture_dir, report):
                 options=Options(app)
                 options.win.withdraw()
                 out["settings_tabs"]=len(options.tabs.tabs())
+                out["ptt_auto_send_default_off"]=not options.values["ptt_auto_send"].get()
+                out["continuous_auto_send_default_off"]=not options.values["continuous_auto_send"].get()
+                assert out["ptt_auto_send_default_off"] and out["continuous_auto_send_default_off"]
                 options.close()
                 until=time.monotonic()+15
                 while time.monotonic()<until and not app.session.ready and not app.session.error:

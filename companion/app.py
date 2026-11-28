@@ -67,6 +67,7 @@ class App:
         self.deferred_hwnd=None
         self.hold_submit=False
         self.hold_receipt=None
+        self.clear_continuous_send()
         self.resume_listening=False
         self.missing_since=None
         self.request_until=0
@@ -150,7 +151,7 @@ class App:
             else: self.cancel_phrase()
 
     def cancel_phrase(self):
-        if self.deferred_hwnd or self.opening_chat or self.hold_submit:
+        if self.deferred_hwnd or self.opening_chat or self.hold_submit or self.continuous_send_requested:
             self.end_chat()
             self.flash(self.t("Phrase cancelled.","Frase annullata."))
             return
@@ -165,9 +166,14 @@ class App:
         self.clip.clear()
         self.flash(self.t("Microphone off. Drafts discarded.","Microfono spento. Bozze eliminate."))
 
+    def clear_continuous_send(self):
+        self.continuous_baseline=self.continuous_receipt=None
+        self.continuous_send_requested=False
+
     def end_chat(self):
         self.hold_submit=False
         self.hold_receipt=None
+        self.clear_continuous_send()
         self.active_draft=self.opening_chat=None
         self.deferred_hwnd=None
         self.resume_listening=False
@@ -189,6 +195,7 @@ class App:
     def copy(self):
         drafts=self.session.drafts
         if self.deferred_hwnd: return
+        self.clear_continuous_send()
         if drafts or self.awaiting: self.hold_submit=False
         if drafts and self.active_draft:
             if not self.fg.check(): return
@@ -225,6 +232,7 @@ class App:
 
     def suspend_capture(self):
         self.hold_submit=False
+        self.clear_continuous_send()
         if self.deferred_hwnd or self.opening_chat:
             self.end_chat()
             return
@@ -239,6 +247,7 @@ class App:
     def insert_here(self):
         drafts=self.session.drafts
         if not drafts or not self.fg.check(): return
+        self.clear_continuous_send()
         state=read_badge(foreground())
         if not self.input_ready(state): return
         if not ((state.flags & 1) or
@@ -259,10 +268,14 @@ class App:
             drafts[i]=(text,created,state)
 
     def toggle(self,kind):
-        if self.hold_submit: return
+        if self.hold_submit or self.continuous_send_requested: return
         if self.session.release_at is not None:
             self.session.stop(True)
         if self.session.stream:
+            if self.continuous_baseline and kind in ("manual","always"):
+                self.continuous_send_requested=True
+            else:
+                self.clear_continuous_send()
             self.session.release()
             return
         if self.deferred_hwnd or self.opening_chat: return
@@ -307,6 +320,10 @@ class App:
         self.opening_chat=None
         self.active_draft=draft
         self.source="game"
+        self.clear_continuous_send()
+        if (kind in ("manual","always") and self.cfg["autofill"] and self.cfg["continuous_auto_send"]
+                and not (self.session.pending or self.session.drafts or self.awaiting)):
+            self.continuous_baseline=draft
         self.session.start("always" if kind=="always" or (kind=="manual" and self.cfg["mode"]=="Always") else kind)
 
     def same_input(self,draft):
@@ -488,6 +505,7 @@ class App:
                         self.session.drafts[i]=(text,created,self.active_draft)
             if self.session.error or self.session.notice=="backlog":
                 self.hold_submit=False
+                self.clear_continuous_send()
             if self.copy_requested:
                 self.copy()
             if self.manual_clip is not None and (sequence()!=self.manual_clip or time.monotonic()>=self.clip_until
@@ -496,7 +514,8 @@ class App:
             if self.cfg["autofill"]:
                 if not self.deferred_hwnd and not (self.hold_submit and self.session.stream):
                     self.fill_draft(new,game)
-                    if self.hold_submit: self.finish_hold(game)
+                    if self.hold_submit or self.continuous_send_requested:
+                        self.finish_send(game)
             elif (new and game and self.cfg["autocopy"] and
                   (self.clip.owned is None or self.clip.owned!=sequence())):
                 self.copy()
@@ -509,12 +528,19 @@ class App:
         if not self.exiting:
             self.root.after(30,self.tick)
 
-    def finish_hold(self,game):
-        if self.session.pending or self.session.drafts or self.awaiting: return
-        self.hold_submit=False
-        receipt=self.hold_receipt
-        self.hold_receipt=None
-        if game and self.same_input(receipt) and not submit_draft(receipt):
+    def finish_send(self,game):
+        if self.session.stream or self.session.pending or self.session.drafts or self.awaiting: return
+        if self.hold_submit:
+            receipt,enabled=self.hold_receipt,self.cfg["ptt_auto_send"]
+            self.hold_submit=False
+            self.hold_receipt=None
+        elif self.continuous_send_requested:
+            receipt,enabled=self.continuous_receipt,self.cfg["continuous_auto_send"]
+            self.clear_continuous_send()
+        else:
+            return
+        if not game or not self.same_input(receipt): return
+        if not enabled or not submit_draft(receipt):
             self.flash(self.t("Draft ready. Press Enter to send.","Bozza pronta. Premi Invio per inviare."))
 
     def check_receipt(self,recover=False):
@@ -538,6 +564,9 @@ class App:
             if self.hold_submit:
                 self.hold_submit=signature is not None
                 self.hold_receipt=state if self.hold_submit else None
+            if self.continuous_baseline:
+                if signature is None: self.clear_continuous_send()
+                else: self.continuous_receipt=state
             self.awaiting=None
             self.queue_hint=""
         elif now>=deadline and recover and not self.copy_requested:
@@ -589,6 +618,8 @@ class App:
             return
         if self.hold_submit and not (self.hold_receipt or self.active_draft).same_text(state):
             self.hold_submit=False
+        if self.continuous_baseline and not (self.continuous_receipt or self.continuous_baseline).same_text(state):
+            self.clear_continuous_send()
         continued=bool(self.confirmed and self.confirmed[-1].same_text(state))
         target=state if continued or state.flags & 1 else origin
         value=append_text(target,state,text,continued)

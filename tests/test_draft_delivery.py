@@ -2,6 +2,7 @@ import ctypes as C
 from ctypes import wintypes as W
 from collections import deque
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 import sys
 import queue
@@ -48,6 +49,7 @@ class DraftTests(unittest.TestCase):
         app.active_draft=ORIGIN
         app.hold_submit=False
         app.hold_receipt=None
+        app.clear_continuous_send()
         app.deferred_hwnd=app.dialog=None
         app.resume_listening=False
         app.missing_since=None
@@ -542,10 +544,10 @@ class DraftTests(unittest.TestCase):
             self.assertTrue(d.submit_draft(receipt))
             self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in send.call_args.args[1]],[(13,0),(13,2)])
 
-    def test_mouse5_opens_at_press_and_sends_once_after_release_and_receipt(self):
+    def test_mouse5_opens_at_press_and_sends_only_when_enabled_after_receipt(self):
         from platform_win import Inputs
-        for release_before_open in (False,True):
-            with self.subTest(release_before_open=release_before_open):
+        for auto_send,release_before_open in product((False,True),repeat=2):
+            with self.subTest(auto_send=auto_send,release_before_open=release_before_open):
                 a=self.app()
                 now=[1.]
                 a.session=Session(a.cfg,Mock(),lambda:now[0])
@@ -553,7 +555,7 @@ class DraftTests(unittest.TestCase):
                 a.session.pool.submit(lambda:None).result(2)
                 a.session.update()
                 a.session.engine.recognize.return_value="prova"
-                a.cfg.update(key_ptt="Mouse5",open_after=False)
+                a.cfg.update(key_ptt="Mouse5",open_after=False,ptt_auto_send=auto_send)
                 a.session.read_draft=lambda:a.active_draft
                 a.active_draft=a.learn=a.source=None
                 a.events=queue.SimpleQueue()
@@ -592,19 +594,82 @@ class DraftTests(unittest.TestCase):
                     state[0]=replace(draft,revision=3,flags=22,used=5,room=250,fingerprint=d.signature_after(draft,"prova"))
                     a.tick()
                     a.tick()
-                    enter.assert_called_once_with(state[0])
+                    self.assertFalse(a.session.drafts)
+                    if auto_send:
+                        enter.assert_called_once_with(state[0])
+                    else:
+                        enter.assert_not_called()
 
     def test_silent_hold_and_cancel_disarm_enter(self):
         a=self.app()
         a.hold_submit=True
         a.session.pending=0
+        a.session.stream=None
         with patch("app.submit_draft") as send:
-            a.finish_hold(True)
+            a.finish_send(True)
             self.assertFalse(a.hold_submit)
             a.hold_submit=True
             a.cancel_phrase()
             self.assertFalse(a.hold_submit)
             send.assert_not_called()
+
+    def test_continuous_send_waits_for_explicit_stop_and_the_final_receipt(self):
+        for trigger,enabled in product(("manual","always"),(False,True)):
+            with self.subTest(trigger=trigger,enabled=enabled):
+                a=self.app()
+                a.cfg.update(ptt_auto_send=not enabled,continuous_auto_send=enabled)
+                a.session.pending=0
+                a.session.release_at=None
+                draft=replace(ORIGIN,fingerprint=0)
+                a.start_game(draft,trigger)
+                a.session.stream=True
+                first=replace(draft,revision=3,used=4,room=251,fingerprint=d.signature_after(draft,"ciao"),flags=6)
+                final=replace(first,revision=4,used=9,room=246,fingerprint=d.signature_after(first," luna"))
+                with patch("app.read_badge",return_value=draft) as read,patch("app.paste_text",return_value=True),patch("app.submit_draft",return_value=True) as enter:
+                    a.session.drafts.append(("ciao",0,draft))
+                    self.tick(a)
+                    read.return_value=first
+                    self.tick(a)
+                    a.finish_send(True)
+                    enter.assert_not_called()
+                    a.toggle(trigger)
+                    a.session.release.assert_called_once()
+                    a.finish_send(True)
+                    enter.assert_not_called()
+                    a.session.stream=None
+                    a.session.pending=1
+                    a.finish_send(True)
+                    enter.assert_not_called()
+                    a.session.pending=0
+                    a.session.drafts.append(("luna",1,first))
+                    self.tick(a)
+                    a.finish_send(True)
+                    enter.assert_not_called()
+                    read.return_value=final
+                    self.tick(a)
+                    self.assertFalse(a.session.drafts)
+                    a.finish_send(True)
+                    a.finish_send(True)
+                    if enabled:
+                        enter.assert_called_once_with(final)
+                    else:
+                        enter.assert_not_called()
+
+    def test_silent_continuous_capture_never_sends_a_previous_draft(self):
+        a=self.app()
+        a.cfg["continuous_auto_send"]=True
+        draft=replace(ORIGIN,used=4,room=251,fingerprint=123,flags=6)
+        a.confirmed.append(draft)
+        a.session.pending=0
+        a.session.release_at=None
+        a.start_game(draft,"manual")
+        a.session.stream=True
+        a.toggle("manual")
+        a.session.stream=None
+        with patch("app.submit_draft") as enter:
+            a.finish_send(True)
+        enter.assert_not_called()
+        self.assertFalse(a.continuous_send_requested)
 
     def test_alt_tab_preserves_pending_work_only_for_the_same_input(self):
         for state in (ORIGIN, replace(ORIGIN,route=88)):
