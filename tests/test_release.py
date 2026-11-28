@@ -344,18 +344,43 @@ class AddonTests(unittest.TestCase):
               function GetMinimapShape() return shape or 'ROUND' end
               GameTooltip={Hide=function() end}
               function GetLocale() return locale end
-              function IsInGroup() return inGroup end
-              function IsInGuild() return false end
+              LE_PARTY_CATEGORY_HOME=1; LE_PARTY_CATEGORY_INSTANCE=2
+              function IsInGroup(category)
+                  if category==LE_PARTY_CATEGORY_INSTANCE then return inInstance==true end
+                  return inGroup==true
+              end
+              function IsInRaid(category) assert(category==LE_PARTY_CATEGORY_HOME); return inRaid==true end
+              function IsInGuild() return inGuild==true end
+              function UnitGUID(unit) assert(unit=='player'); return 'Player-1' end
+              C_GuildInfo={
+                  CanSpeakInGuildChat=function() return guildSpeak==true end,
+                  GetGuildRankOrder=function(guid) assert(guid=='Player-1'); return 3 end,
+                  GuildControlGetRankFlags=function(rank) assert(rank==3); return {[4]=officerSpeak==true} end,
+              }
+              function GetChannelName(value)
+                  if joined and (value==2 or value=='Trade') then return 2,'Trade' end
+                  return 0
+              end
+              function strtrim(value) return value:match('^%s*(.-)%s*$') end
               function IsShiftKeyDown() return shift end
               function tContains(t,v) for _,i in ipairs(t) do if i==v then return true end end end
               function CreateFrame(kind,name,parent,template)
-                local f={scripts={}}
+                local f={scripts={},events={},shown=true}
                 function f:SetText(v) self.text=v; if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
-                  if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end end
+                  if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end
+                  if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end end
+                function f:GetText() return rawget(self,'text') or '' end
                 function f:GetUnboundedStringWidth() return #self.text*5 end
                 function f:HookScript(k,v) self.scripts[k]=v end
-                function f:Hide() self.shown=false end
-                function f:Show() self.shown=true end
+                function f:Hide()
+                    self.shown=false
+                    if self==chooser and self.scripts.OnHide then self.scripts.OnHide(self) end
+                end
+                function f:Show()
+                    if self.shown then return end
+                    self.shown=true
+                    if self.scripts.OnShow then self.scripts.OnShow(self) end
+                end
                 function f:SetShown(v) self.shown=v end
                 function f:IsShown() return self.shown end
                 if kind=="EditBox" then capture=f end
@@ -363,7 +388,8 @@ class AddonTests(unittest.TestCase):
                 function f:SetPoint(...) self.point={...} end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
                 function f:Update() dropdownUpdated=true end
-                function f:RegisterEvent(e) if e=='ADDON_LOADED' then loader=self end end
+                function f:RegisterEvent(e) self.events[e]=true; if e=='ADDON_LOADED' then loader=self end end
+                function f:SetEnabled(v) self.enabled=v end
                 function f:CreateTexture() return CreateFrame('Texture') end
                 f.GetHighlightTexture=f.CreateTexture
                 f.GetPushedTexture=f.CreateTexture
@@ -376,6 +402,11 @@ class AddonTests(unittest.TestCase):
                 setmetatable(f,{__index=function() return function() end end})
                 if name=='TalkingForeverMapButton' then map=f end
                 if mic and parent==mic and template=='BackdropTemplate' then channelTag=f end
+                if template=='BackdropTemplate' and parent==UIParent then chooser=f; f.buttons={} end
+                if chooser and parent==chooser and kind=='Button' then
+                    local setText=f.SetText
+                    function f:SetText(value) setText(self,value); chooser.buttons[value]=self end
+                elseif chooser and parent==chooser and kind=='EditBox' then address=f end
                 if name=='TalkingForeverMicrophone' then
                     mic=f
                     function f:GetTop() return micTop or 300 end
@@ -386,7 +417,11 @@ class AddonTests(unittest.TestCase):
                 return f
               end
               function createRadio(self,label,checked,choose,value)
-                  self.choices[value]={checked=checked,choose=choose}
+                  local radio={checked=checked,choose=choose,enabled=function() return true end}
+                  function radio:SetEnabled(fn) self.enabled=fn end
+                  function radio:SetOnEnter(fn) self.enter=fn end
+                  self.choices[value]=radio
+                  return radio
               end
               MenuUtil={CreateContextMenu=function(owner,fn)
                   contextOwner=owner
@@ -414,8 +449,16 @@ class AddonTests(unittest.TestCase):
               map.scripts.OnClick(map,'RightButton')
               assert(not opened and contextOwner==map and context.choices.ASK.checked('ASK'))
               assert(contextTitle==ns.t('Automatic chat destination','Destinazione automatica'))
+              for _,kind in ipairs({'PARTY','RAID','GUILD','OFFICER','INSTANCE_CHAT','LAST'}) do
+                  assert(not context.choices[kind].enabled())
+                  context.choices[kind].choose(kind)
+                  assert(TalkingForeverDB.destination=='ASK')
+              end
+              assert(context.choices.SAY.enabled() and context.choices.YELL.enabled())
+              inGroup=true; assert(context.choices.PARTY.enabled() and not context.choices.RAID.enabled())
               context.choices.PARTY.choose('PARTY')
               assert(TalkingForeverDB.destination=='PARTY' and dropdownUpdated)
+              inGroup=false; assert(not context.choices.PARTY.enabled() and context.choices.PARTY.checked('PARTY'))
               showDestination(nil,false); assert(channelText.text==ns.t('Choose channel','Scegli canale'))
               inGroup=true; showDestination(nil,false); assert(channelText.text==ns.labels.PARTY)
               showDestination({kind='CHANNEL',target='Trade',channel=2},true); assert(channelText.text=='Trade')
@@ -455,8 +498,42 @@ class AddonTests(unittest.TestCase):
               dropdown.menu(dropdown,root)
               local choices=root.choices
               assert(choices.PARTY.checked("PARTY"))
+              inGuild=true
+              assert(not choices.GUILD.enabled() and not choices.OFFICER.enabled())
+              guildSpeak=true
+              assert(choices.GUILD.enabled() and not choices.OFFICER.enabled())
+              officerSpeak=true; inRaid=true; inInstance=true
+              assert(choices.OFFICER.enabled() and choices.RAID.enabled() and choices.INSTANCE_CHAT.enabled())
+              ns.remember({GetChatType=function() return 'GUILD' end})
+              assert(choices.LAST.enabled())
               choices.GUILD.choose("GUILD")
               assert(TalkingForeverDB.destination=="GUILD" and choices.GUILD.checked("GUILD"))
+              inGuild=false
+              assert(not choices.LAST.enabled() and not choices.GUILD.enabled())
+              ns.choose()
+              assert(chooser:IsShown() and chooser.buttons[ns.labels.PARTY].enabled)
+              assert(not chooser.buttons[ns.labels.GUILD].enabled and not chooser.buttons[ns.labels.OFFICER].enabled)
+              assert(chooser.buttons[ns.labels.RAID].enabled and chooser.buttons[ns.labels.INSTANCE_CHAT].enabled)
+              assert(not chooser.buttons[ns.labels.WHISPER].enabled and not chooser.buttons[ns.labels.CHANNEL].enabled)
+              address:SetText('Alba')
+              assert(chooser.buttons[ns.labels.WHISPER].enabled and not chooser.buttons[ns.labels.CHANNEL].enabled)
+              address:SetText('2')
+              joined=true
+              assert(chooser.events.CHANNEL_UI_UPDATE)
+              chooser.scripts.OnEvent(chooser,'CHANNEL_UI_UPDATE')
+              assert(chooser.buttons[ns.labels.CHANNEL].enabled and not chooser.buttons[ns.labels.WHISPER].enabled)
+              inGroup=false; joined=false
+              assert(chooser.events.GROUP_ROSTER_UPDATE)
+              chooser.scripts.OnEvent(chooser,'GROUP_ROSTER_UPDATE')
+              assert(not chooser.buttons[ns.labels.PARTY].enabled and not chooser.buttons[ns.labels.CHANNEL].enabled)
+              local originalPrepare=ns.prepare
+              ns.prepare=function(dest) selected=dest end
+              chooser.buttons[ns.labels.CHANNEL].scripts.OnClick()
+              assert(not selected and chooser:IsShown())
+              address:SetText('Alba')
+              chooser.buttons[ns.labels.WHISPER].scripts.OnClick()
+              assert(selected.kind=='WHISPER' and selected.target=='Alba' and not chooser:IsShown())
+              ns.prepare=originalPrepare
               assert(math.abs(math.sqrt(map.point[4]^2+map.point[5]^2)-85)<.001)
               opened=false
               map.scripts.OnMouseDown(map); map.scripts.OnDragStart(map)

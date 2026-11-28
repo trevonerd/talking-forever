@@ -22,19 +22,18 @@ end
 function TF.choose()
     if not popup then
         popup = CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+        popup:Hide()
         popup:SetSize(330,338)
         popup:SetPoint("CENTER")
         popup:SetFrameStrata("DIALOG")
         popup:EnableMouse(true)
         popup:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=24,insets={left=5,right=5,top=5,bottom=5}})
         label(popup,t("Choose a chat destination","Scegli una destinazione"),18,-20,"GameFontNormalLarge")
+        local routes={}
         for i=3,#categories do
             local kind=categories[i]
-            button(popup,TF.labels[kind],18+((i-3)%2)*150,-50-math.floor((i-3)/2)*30,144,function()
-                if not TF.available({kind=kind}) then
-                    TF.notice("That destination is unavailable.", "Destinazione non disponibile.")
-                    return
-                end
+            routes[kind]=button(popup,TF.labels[kind],18+((i-3)%2)*150,-50-math.floor((i-3)/2)*30,144,function()
+                if not TF.available({kind=kind}) then return end
                 popup:Hide()
                 TF.prepare({kind=kind})
             end)
@@ -46,22 +45,50 @@ function TF.choose()
         target:SetMaxLetters(80)
         target:SetScript("OnEscapePressed",function() popup:Hide() end)
         label(popup,t("Player name or joined channel name / number","Nome del giocatore o nome / numero del canale"),19,-188)
-        local function addressed(kind)
+        local function typedDestination(kind)
             local value=strtrim(target:GetText())
+            if value=="" then return end
             if kind=="CHANNEL" then
-                local id,name=GetChannelName(tonumber(value) or value)
-                value=id and id>0 and name or ""
-            elseif value:find("[%s/|]") then value="" end
-            if value=="" then
-                TF.notice("Enter a player or a joined channel.", "Inserisci un giocatore o un canale attivo.")
-                return
+                local query=value
+                if value:match("^%d+$") then
+                    query=tonumber(value)
+                    if query<1 or query>2147483647 then return end
+                end
+                local id,name=GetChannelName(query)
+                if issecretvalue and (issecretvalue(id) or issecretvalue(name)) then return end
+                if id and id>0 and name then return {kind=kind,target=name} end
+            elseif not value:find("[%s/|]") and not value:match("^%d") then
+                return {kind=kind,target=value}
             end
-            popup:Hide()
-            TF.prepare({kind=kind,target=value})
         end
-        button(popup,TF.labels.WHISPER,18,-248,144,function() addressed("WHISPER") end)
-        button(popup,TF.labels.CHANNEL,168,-248,144,function() addressed("CHANNEL") end)
+        local function addressed(kind)
+            local dest=typedDestination(kind)
+            if not dest then return end
+            popup:Hide()
+            TF.prepare(dest)
+        end
+        local whisper=button(popup,TF.labels.WHISPER,18,-248,144,function() addressed("WHISPER") end)
+        local channel=button(popup,TF.labels.CHANNEL,168,-248,144,function() addressed("CHANNEL") end)
         button(popup,CLOSE,18,-291,120,function() popup:Hide() end)
+        local function updateAddressed()
+            whisper:SetEnabled(typedDestination("WHISPER")~=nil)
+            channel:SetEnabled(typedDestination("CHANNEL")~=nil)
+        end
+        local function refresh()
+            if not popup:IsShown() then return end
+            for kind,control in pairs(routes) do
+                control:SetEnabled(TF.available({kind=kind}) and true or false)
+            end
+            updateAddressed()
+        end
+        popup:RegisterEvent("GROUP_ROSTER_UPDATE")
+        popup:RegisterEvent("PLAYER_GUILD_UPDATE")
+        popup:RegisterEvent("GUILD_RANKS_UPDATE_ACTIVE_PLAYER")
+        popup:RegisterEvent("GUILD_ROSTER_UPDATE")
+        popup:RegisterEvent("CHANNEL_UI_UPDATE")
+        popup:SetScript("OnEvent",refresh)
+        popup:SetScript("OnShow",refresh)
+        target:SetScript("OnTextChanged",updateAddressed)
         popup:SetScript("OnHide",function() target:ClearFocus(); target:SetText("") end)
     end
     popup:Show()
@@ -242,13 +269,35 @@ local function setup()
                 "Vale a chat chiusa. Se questo canale non è disponibile, puoi sceglierne un altro."))
         end
     end
+    local disabledHint={
+        LAST=t("Send a chat message to make its destination available.","Invia un messaggio in chat per poter riusare la sua destinazione."),
+        PARTY=t("Requires a party.","Richiede un gruppo."),
+        RAID=t("Requires a raid.","Richiede un'incursione."),
+        GUILD=t("Requires permission to write in guild chat.","Richiede il permesso di scrivere nella chat di gilda."),
+        OFFICER=t("Requires permission to write in officer chat.","Richiede il permesso di scrivere nella chat degli ufficiali."),
+        INSTANCE_CHAT=t("Requires an instance group.","Richiede un gruppo d'istanza."),
+    }
+    local function canChoose(kind)
+        return kind=="ASK" or TF.resolveDestination({kind=kind})~=nil
+    end
     local function destinationChoices(root)
         for _,kind in ipairs(categories) do
-            root:CreateRadio(TF.labels[kind],function(value) return TF.db.destination==value end,function(value)
+            local radio=root:CreateRadio(TF.labels[kind],function(value) return TF.db.destination==value end,function(value)
+                if not canChoose(value) then return end
                 TF.db.destination=value
                 updateDestination()
                 menu:Update()
             end,kind)
+            local hint=disabledHint[kind]
+            if hint then
+                radio:SetEnabled(function() return canChoose(kind) end)
+                radio:SetOnEnter(function(frame,description)
+                    if canChoose(kind) then return end
+                    MenuUtil.ShowTooltipEx(frame,description:GetTooltipFrame(),function(tooltip)
+                        tooltip:SetText(hint,nil,nil,nil,nil,true)
+                    end)
+                end)
+            end
         end
     end
     menu:SetDefaultText(TF.labels[TF.db.destination])

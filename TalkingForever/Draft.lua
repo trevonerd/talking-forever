@@ -31,12 +31,20 @@ function TF.available(dest)
     local kind = dest.kind
     if kind == "CHANNEL" then
         local id, name = GetChannelName(dest.target or "")
-        return id and id > 0 and name == dest.target
+        return readable(id) and readable(name) and id and id > 0 and name == dest.target
     elseif kind == "WHISPER" then return readable(dest.target) and type(dest.target) == "string" and dest.target ~= ""
     elseif kind == "PARTY" then return IsInGroup(LE_PARTY_CATEGORY_HOME)
     elseif kind == "RAID" then return IsInRaid(LE_PARTY_CATEGORY_HOME)
     elseif kind == "INSTANCE_CHAT" then return IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
-    elseif kind == "GUILD" or kind == "OFFICER" then return IsInGuild()
+    elseif kind == "GUILD" then return IsInGuild() and C_GuildInfo.CanSpeakInGuildChat()
+    elseif kind == "OFFICER" and IsInGuild() then
+        local guid = UnitGUID("player")
+        if not readable(guid) or not guid then return false end
+        local rank = C_GuildInfo.GetGuildRankOrder(guid)
+        if not readable(rank) or not rank or rank < 1 then return false end
+        -- The fourth rank flag is permission to speak in officer chat.
+        local permissions = C_GuildInfo.GuildControlGetRankFlags(rank)
+        return permissions and permissions[4] == true
     end
     return kind == "SAY" or kind == "YELL"
 end
