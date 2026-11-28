@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Dictate into the native chat in **World of Warcraft: Forever**. Hold your talk shortcut to open chat, dictate and release to send once WoW confirms the paste. With continuous listening you review the draft and press **Enter** yourself. Choose **English → Italian**, **Italian → English** or transcription in the language you speak. The Windows companion runs offline and uses the addon to check that each phrase reached your open chat draft.
+Dictate into the native chat in **World of Warcraft: Forever**. Hold your talk shortcut to open chat and dictate. Release it to fill the draft, then press **Enter** to send. Choose **English → Italian**, **Italian → English** or transcription in the language you speak. The Windows companion runs offline and uses the addon to check that each phrase reached your open chat draft.
 
 **[Download the latest release](https://github.com/trevonerd/talking-forever/releases/latest)** · [User guide](docs/UserGuide.md) · [Build from source](docs/Development.md) · [Changelog](CHANGELOG.md)
 
@@ -18,7 +18,7 @@ The latest packaged release pairs **Windows companion 0.4.3** with **addon 0.4.1
 1. Download both ZIP files from the release. Extract the addon into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
 2. Extract the Windows ZIP to its own folder outside the game directory. Keep the full folder together and launch `TalkingForever.exe`. The portable download is about **752 MB** and includes the Balanced and Quality speech models and both translation directions.
 3. Enable **Talking Forever** in the WoW AddOns list. Open the intended chat outside combat, toggle listening and speak. A short pause ends a phrase. You can continue talking while it is translated.
-4. With continuous listening, review the draft and press **Enter** to send. The minimap microphone opens addon settings. The floating microphone starts listening and can open the configured chat.
+4. With continuous listening, review the draft and press **Enter** to send. Left-click the minimap microphone for addon settings. The floating microphone is part of the WoW interface and starts listening on left-click. Right-click either microphone to choose the automatic chat destination.
 
 ## Controls
 
@@ -32,7 +32,7 @@ Change keyboard, mouse or controller bindings under **Edit shortcuts**. To chang
 
 ## How delivery works
 
-Speech recognition and translation run on the PC. The companion pastes into the focused Forever chat and checks the addon's visible draft indicator before advancing the queue. If a paste stops partway, it can verify the prefix and resume at the missing characters. Sending or closing the input turns off the microphone and discards outstanding phrases. Returning to the same open input resumes delivery after the existing text. Enable **Settings → Speech → Open chat after hands-free recording** to open chat after a hands-free phrase. Hold-to-talk opens it on press and sends the confirmed text on release. **Test microphone** only checks whether it hears your voice.
+Speech recognition and translation run on the PC. The companion pastes into the focused Forever chat and checks the addon's visible draft indicator before advancing the queue. If a paste stops partway, it can verify the prefix and resume at the missing characters. Sending or closing the input turns off the microphone and discards outstanding phrases. Returning to the same open input resumes delivery after the existing text. Under **Settings → Speech**, you can open chat after hands-free recording and configure automatic sending separately for PTT release and stopping continuous listening. **Test microphone** only checks whether it hears your voice.
 
 ## Development
 

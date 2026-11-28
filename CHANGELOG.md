@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Hold-to-talk opens chat on press and sends on release after the game confirms the full paste.
+- The floating microphone uses the WoW action bar frame, shows the draft destination and restores focus to a paused draft on left-click. The draft signal is tucked along the bottom edge.
+- Italian and English translation process each sentence in a spoken phrase. The optional Precision profile adds Whisper Large v3 Turbo for transcription and the dedicated translation paths.
+- The addon owns the floating microphone, its saved position, and the automatic chat destination menu. Right-click either microphone to set the destination for the next draft.
+- Hold-to-talk opens chat on press and fills the draft after release. Automatic sending after the confirmed paste is an opt-in setting.
+- Continuous listening has its own opt-in automatic send when stopped with the microphone or shortcut.
 - Returning to the same open chat resumes delivery. Closing the draft discards pending phrases.
 - Hands-free dictation can open chat after transcription or translation.
 - The microphone test detects speech without transcribing it or adding it to the queue.
