@@ -12,9 +12,9 @@ A read-only capture from the installed Forever client showed a visually empty dr
 
 # Release validation · 0.3.0
 
-32 automated tests passed. They cover a stale clipboard recovery item alongside three successive dictations, a new chat after sending, edits and selections, repeated text from separate recordings, capture of keyboard shortcuts and two automatic pause boundaries. An early-release test through the packaged microphone callback and recognizer preserved the final Italian word “castello” when release preceded the last audible sample by 180 ms. Input audio was synthetic. No message was posted to a live WoW chat during this release check.
+32 automated tests passed. They cover a stale clipboard recovery item alongside three successive dictations, a new chat after sending, edits and selections, repeated text from separate recordings, capture of keyboard shortcuts and two automatic pause boundaries. An early-release test through the packaged microphone callback and recognizer preserved the final word (Italian for “castle”) when release preceded the last audible sample by 180 ms. Input audio was synthetic. No message was posted to a live WoW chat during this release check.
 
-The speech comparison used the same four synthetic inputs for both releases. Version 0.2.0 used Balanced and the previous translation path. Version 0.3.0 used Quality and dedicated OPUS-MT TC Big. “Aspetta il guaritore prima di aprire la porta” yielded “Wait for the guard before opening the door” with 0.2.0 and “Wait for the healer before you open the door” with 0.3.0. For the reverse direction both systems translated that instruction correctly. These are examples from a small test set. Raw speech results are in release-0.3.0-check.json and comparison-0.3.0.json.
+The speech comparison used the same four synthetic inputs for both releases. Version 0.2.0 used Balanced and the previous translation path. Version 0.3.0 used Quality and dedicated OPUS-MT TC Big. An Italian instruction to wait for the healer before opening the door yielded “Wait for the guard before opening the door” with 0.2.0 and “Wait for the healer before you open the door” with 0.3.0. For the reverse direction both systems translated that instruction correctly. These are examples from a small test set. Raw speech results are in release-0.3.0-check.json and comparison-0.3.0.json.
 
 ## Historical validation · 0.2.0
 
@@ -54,7 +54,7 @@ One local run of the packaged x64 executable on an Intel Core Ultra 7 265K and N
 
 Peak process working set for the complete verification run was **482.7 MiB**, including GUI, translation, CPU and GPU initialization. CPU time sums all threads. The first Vulkan decode in an earlier run took **9.29 s** while the driver prepared shaders. Timing varies with drivers, model, CPU/GPU contention and clip length. Separate gaming FPS measurements have not been made.
 
-For the Italian fixture, the recognizer produced “Il gruppo è pronto! Ci vediamo davanti alla porta del castello.” The English translation conveyed both ideas but included “We see us in front of the castle door.” Review is especially important for names and translations. The raw fixture results are in release-check.json.
+The recognizer captured both sentences in the Italian fixture. In English, they mean “The group is ready! See you in front of the castle door.” The generated translation conveyed both ideas but included “We see us in front of the castle door.” Review is especially important for names and translations. The raw fixture results are in release-check.json.
 
 ## In-game checklist
 

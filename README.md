@@ -28,7 +28,7 @@ The latest packaged release pairs **Windows companion 0.4.3** with **addon 0.4.1
 | Toggle continuous listening | Ctrl + Space |
 | Cancel the phrase being recorded | Ctrl + Shift + M |
 
-Change keyboard, mouse or controller bindings under **Edit shortcuts**. To change the interface language, open **Settings → Speech**, choose **English** or **Italiano**, and click **Save**.
+Change keyboard, mouse or controller bindings under **Edit shortcuts**. To switch between English and Italian, open **Settings → Speech → Interface language** and click **Save** after choosing a language.
 
 ## How delivery works
 

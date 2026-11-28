@@ -4,7 +4,7 @@ Local voice dictation for World of Warcraft: Forever 1.60.1 on Windows x64. The 
 
 Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https://github.com/trevonerd) for [Trevisoft](https://trevisoft.dev).
 
-The Windows companion opens in English on a new installation. In **Settings → Speech → Interface language**, choose **English** or **Italiano** and click **Save**. Spoken language and translation have their own settings on the same tab.
+The Windows companion opens in English on a new installation. In **Settings → Speech → Interface language**, choose English or Italian and click **Save**. Spoken language and translation have their own settings on the same tab.
 
 ## First message
 
@@ -38,7 +38,7 @@ The companion pastes one phrase at a time through the Windows clipboard. It wait
 
 Select a microphone, spoken language or automatic detection. Add character names to **Names and vocabulary** as recognition hints. Whisper supplies punctuation. The recognition profiles are **Fast** (32 MB), **Balanced** (60 MB), **Quality** (190 MB) and **Precision** (574 MB). Switching to an uninstalled profile fetches a pinned, hash-verified model with progress. CPU is the default. Auto uses the bundled Vulkan runtime on a compatible driver and falls back to CPU when unavailable. The first GPU decode can take longer while the driver prepares shaders.
 
-For Italian voice to English text, select **Italiano** as the spoken language and English as the translation target. For English voice to Italian text, choose **Italian (from English)** under **Translate to**. Both paths use dedicated OPUS-MT TC Big models. **Precision** uses Whisper Large v3 Turbo for transcription and these two translation paths. It uses Whisper Small for direct speech-to-English translation, including automatic source language. All recognition and translation run locally.
+For Italian voice to English text, select **Italian** as the spoken language and English as the translation target. For English voice to Italian text, choose **Italian (from English)** under **Translate to**. Both paths use dedicated OPUS-MT TC Big models. **Precision** uses Whisper Large v3 Turbo for transcription and these two translation paths. It uses Whisper Small for direct speech-to-English translation, including automatic source language. All recognition and translation run locally.
 
 The companion reads a narrow signal along the bottom edge of the foreground game. It carries microphone clicks and temporary draft metadata, including revision, a rolling text checksum and available space. Screen samples stay in memory. The companion checks the foreground chat before issuing the Windows paste shortcut.
 
@@ -52,15 +52,5 @@ Always On starts off every launch. Ordinary gameplay capture requires the Foreve
 - **Update**. Exit the companion. Replace its portable folder and install the new addon ZIP in the same location. Restart WoW to discover a newly installed addon. If automatic startup was enabled and you move the executable, disable startup first and re-enable it at the new location.
 - **Uninstall**. Disable Start at Windows sign-in if enabled, exit the tray app, and remove its portable folder and the single TalkingForever addon directory. Optional desktop preferences, downloaded models and timing logs reside in %LOCALAPPDATA%\TalkingForever. WoW stores TalkingForeverDB in its usual account SavedVariables.
 - **Troubleshooting**. If the microphone is hidden, open **/tf** and check **Hide floating microphone**. If the button is visible but dictation fails, confirm the companion is running and check the selected Windows input and microphone permissions. A model checksum failure can be repaired by restoring the models folder from the package or by running with internet access for a verified download. The companion displays errors. Re-select the model and save to retry.
-
-## Avvio rapido
-
-In WoW fai clic sul microfono mobile per aprire la chat configurata e iniziare ad ascoltare. Un secondo clic termina l’ascolto. Il microfono sulla minimappa apre le impostazioni e si sposta lungo il bordo. In alternativa apri la chat e premi **Ctrl+Spazio** una volta o fai clic sul microfono in modalità continua. Detta, fai una breve pausa e continua a parlare: ogni frase viene aggiunta alla bozza. Premi **Invio** quando hai finito. Inviare o chiudere la bozza spegne il microfono. Riattiva la dettatura per il messaggio successivo. **Cambia tasti** nell’app permette di registrare una nuova combinazione o un pulsante laterale del mouse. Puoi regolare la pausa in **Impostazioni → Avanzate**. Per tradurre verso l’inglese con OPUS-MT TC Big seleziona **Italiano** come lingua parlata.
-
-Se due frasi sono pronte, vengono incollate in ordine nella stessa bozza. Chiudendo la bozza vengono scartate anche le traduzioni ancora in corso. **Prova microfono** rileva la voce e scarta l’audio subito dopo il rilevamento. Per recuperare il testo negli appunti, usa **Copia coda** o **Ctrl+Maiusc+C**, controlla la bozza e premi **Ctrl+V**.
-
-Se perdi il focus con la stessa bozza ancora aperta, l’ascolto continuo va in pausa e riprende quando torni nella chat. Con l’inserimento in chat attivo, tieni premuto il tasto per aprire la chat e registrare. Rilascialo per inserire il testo in bozza e premi **Invio** per inviarlo. Per inviarlo automaticamente dopo la conferma di WoW, attiva **Impostazioni → Voce → Invia automaticamente al rilascio del PTT**. Per dettare a mani libere a chat chiusa, attiva **Impostazioni → Voce → Apri la chat dopo la registrazione a mani libere**.
-
-**Invia automaticamente quando fermi l’ascolto continuo** è un’opzione separata in **Impostazioni → Voce**. Le pause aggiungono testo alla bozza. Quando fermi l’ascolto con un clic sul microfono o con la scorciatoia, la bozza completa parte dopo la conferma di WoW.
 
 See [the feasibility review](Research.md) for the feasibility matrix, [the development guide](Development.md) for architecture and builds, and [the validation notes](Validation.md) for test evidence and in-game checks. Original code is MIT licensed. Third-party notices and model attribution accompany the Windows build.
