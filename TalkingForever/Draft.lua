@@ -15,7 +15,7 @@ local function context(box)
         if not readable(target) then return end
         local id, name = GetChannelName(target)
         if not readable(id) or not readable(name) or not id or id == 0 or not name then return end
-        dest.target = name
+        dest.target, dest.channel = name, id
     end
     return dest
 end
@@ -41,6 +41,11 @@ function TF.available(dest)
     return kind == "SAY" or kind == "YELL"
 end
 
+function TF.resolveDestination(dest)
+    if dest and dest.kind == "LAST" then dest = last end
+    if TF.available(dest) then return dest end
+end
+
 local function prepare(dest)
     if not TF.db.enabled then return end
     if InCombatLockdown() then
@@ -58,8 +63,8 @@ local function prepare(dest)
         if TF.prepareAppend then TF.prepareAppend(active) end
         return
     end
-    if dest and dest.kind == "LAST" then dest = last end
-    if not TF.available(dest) then TF.choose(); return end
+    dest = TF.resolveDestination(dest)
+    if not dest then TF.choose(); return end
     local box = ChatFrameUtil.ChooseBoxForSend(DEFAULT_CHAT_FRAME)
     -- Avoid repurposing hidden drafts or a dedicated whisper tab.
     if not box or box.disableActivate or not readable(box:GetText()) or box:GetText() ~= "" or

@@ -2,6 +2,9 @@ local _, TF = ...
 local t = TF.t
 local categories = {"ASK","LAST","SAY","YELL","PARTY","RAID","GUILD","OFFICER","INSTANCE_CHAT"}
 local panel, minimap, popup, category
+function TF.choosingDestination()
+    return popup and popup:IsShown()
+end
 local function label(parent, text, x, y, font)
     local s = parent:CreateFontString(nil,"ARTWORK",font or "GameFontHighlight")
     s:SetPoint("TOPLEFT",x,y)
@@ -110,6 +113,95 @@ local function setup()
     if type(TF.db.mapAngle) ~= "number" then TF.db.mapAngle=nil end
     TF.db.mapGap=nil
     if not tContains(categories, TF.db.destination) then TF.db.destination="ASK" end
+    local mic=CreateFrame("Button","TalkingForeverMicrophone",UIParent)
+    mic:SetSize(40,40)
+    mic:SetFrameStrata("HIGH")
+    mic:SetClampedToScreen(true)
+    mic:SetMovable(true)
+    local function slotTexture(layer, atlas, fallback)
+        local texture=mic:CreateTexture(nil,layer)
+        texture:SetAllPoints()
+        if C_Texture and C_Texture.GetAtlasInfo(atlas) then texture:SetAtlas(atlas)
+        elseif fallback then texture:SetTexture(fallback)
+        else texture:SetColorTexture(.07,.05,.03,.97) end
+        return texture
+    end
+    slotTexture("BACKGROUND","UI-HUD-ActionBar-IconFrame-Background")
+    mic:SetNormalTexture(slotTexture("OVERLAY","UI-HUD-ActionBar-IconFrame","Interface\\Buttons\\UI-Quickslot2"))
+    mic:SetPushedTexture(slotTexture("OVERLAY","UI-HUD-ActionBar-IconFrame-Down","Interface\\Buttons\\UI-Quickslot-Depress"))
+    mic:SetHighlightTexture(slotTexture("HIGHLIGHT","UI-HUD-ActionBar-IconFrame-Mouseover","Interface\\Buttons\\ButtonHilight-Square"))
+    mic:GetHighlightTexture():SetAlpha(.65)
+    local glyph=mic:CreateTexture(nil,"ARTWORK")
+    glyph:SetTexture("Interface\\AddOns\\TalkingForever\\MicrophoneGlyph")
+    glyph:SetSize(22,22)
+    -- Center on the visible slot frame, accounting for the atlas padding.
+    glyph:SetPoint("CENTER",mic,"CENTER",-1.5,.5)
+
+    local channelTag=CreateFrame("Frame",nil,mic,"BackdropTemplate")
+    channelTag:SetHeight(16)
+    channelTag:SetPoint("BOTTOM",mic,"TOP",0,3)
+    channelTag:SetClampedToScreen(true)
+    channelTag:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize=7,insets={left=2,right=2,top=2,bottom=2}})
+    channelTag:SetBackdropColor(.06,.052,.04,.96)
+    local channelText=channelTag:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    channelText:SetPoint("LEFT",7,0)
+    channelText:SetPoint("RIGHT",-7,0)
+    channelText:SetJustifyH("CENTER")
+    channelText:SetWordWrap(false)
+    channelTag:Hide()
+    local shownRoute, shownDraft, shownPaused, shownLabel, shownColor
+    local above=true
+    local function showMicDestination(route, hasActiveChat, paused)
+        shownDraft=route~=nil
+        shownPaused=paused
+        local blocked=not TF.db.enabled or InCombatLockdown() or (hasActiveChat and not route)
+        shownRoute=route
+        if not blocked and not shownRoute then shownRoute=TF.resolveDestination({kind=TF.db.destination}) end
+        local name,key
+        if shownRoute then
+            name=shownRoute.channel and shownRoute.target or TF.labels[shownRoute.kind]
+            key=shownRoute.channel and "CHANNEL"..shownRoute.channel or shownRoute.kind
+        elseif not blocked then
+            name=t("Choose channel","Scegli canale")
+        end
+        if name~=shownLabel or key~=shownColor then
+            shownLabel,shownColor=name,key
+            if name then
+                channelText:SetText(name)
+                channelTag:SetWidth(math.max(32,math.min(104,14+channelText:GetUnboundedStringWidth())))
+                local color=key and ChatTypeInfo and ChatTypeInfo[key]
+                local r,g,b=.98,.80,.55
+                if color then r,g,b=color.r,color.g,color.b end
+                channelText:SetTextColor(.54+.46*r,.54+.46*g,.52+.46*b)
+                channelTag:SetBackdropBorderColor(.24+.3*r,.21+.3*g,.17+.3*b,.85)
+            end
+            channelTag:SetShown(name~=nil)
+        end
+        local top=mic:GetTop()
+        if top then
+            local hasRoom=UIParent:GetTop()-top>=19
+            if above~=hasRoom then
+                above=hasRoom
+                channelTag:ClearAllPoints()
+                if above then channelTag:SetPoint("BOTTOM",mic,"TOP",0,3)
+                else channelTag:SetPoint("TOP",mic,"BOTTOM",0,-3) end
+            end
+        end
+    end
+    showMicDestination(nil,false)
+    local function placeMic()
+        mic:ClearAllPoints()
+        local x,y=TF.db.micX,TF.db.micY
+        if type(x)=="number" and type(y)=="number" and x>=0 and x<=1 and y>=0 and y<=1 then
+            mic:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x*UIParent:GetWidth(),y*UIParent:GetHeight())
+        else
+            mic:SetPoint("RIGHT",UIParent,"RIGHT",-52,0)
+        end
+    end
+    placeMic()
+    UIParent:HookScript("OnSizeChanged",placeMic)
+    mic:SetShown(not TF.db.hideMic)
     panel = CreateFrame("Frame")
     panel.name = "Talking Forever"
     label(panel,"Talking Forever",20,-20,"GameFontNormalHuge")
@@ -128,12 +220,13 @@ local function setup()
         end)
     end
     check("enabled","Let Talking Forever open and fill WoW chat","Consenti a Talking Forever di aprire la chat e scriverci",-113)
-    check("hideMap","Hide minimap button","Nascondi il pulsante minimappa",-149,function() minimap:SetShown(not TF.db.hideMap) end)
-    label(panel,t("When the microphone opens chat","Quando il microfono apre la chat"),20,-204,"GameFontNormalLarge")
+    check("hideMap","Hide minimap button","Nascondi il pulsante minimappa",-145,function() minimap:SetShown(not TF.db.hideMap) end)
+    check("hideMic","Hide floating microphone","Nascondi il microfono mobile",-177,function() mic:SetShown(not TF.db.hideMic) end)
+    label(panel,t("When the microphone opens chat","Quando il microfono apre la chat"),20,-234,"GameFontNormalLarge")
     local menu=CreateFrame("DropdownButton",nil,panel,"WowStyle1DropdownTemplate")
-    menu:SetPoint("TOPLEFT",20,-232)
+    menu:SetPoint("TOPLEFT",20,-262)
     menu:SetWidth(238)
-    local help=label(panel,"",20,-270)
+    local help=label(panel,"",20,-300)
     help:SetWidth(470)
     help:SetJustifyH("LEFT")
     local function updateDestination()
@@ -149,28 +242,107 @@ local function setup()
                 "Vale a chat chiusa. Se questo canale non è disponibile, puoi sceglierne un altro."))
         end
     end
-    menu:SetDefaultText(TF.labels[TF.db.destination])
-    menu:SetupMenu(function(_,root)
+    local function destinationChoices(root)
         for _,kind in ipairs(categories) do
             root:CreateRadio(TF.labels[kind],function(value) return TF.db.destination==value end,function(value)
                 TF.db.destination=value
                 updateDestination()
+                menu:Update()
             end,kind)
         end
+    end
+    menu:SetDefaultText(TF.labels[TF.db.destination])
+    menu:SetupMenu(function(_,root) destinationChoices(root) end)
+    local function showDestinationMenu(owner)
+        GameTooltip:Hide()
+        MenuUtil.CreateContextMenu(owner,function(_,root)
+            root:CreateTitle(t("Automatic chat destination","Destinazione automatica"))
+            destinationChoices(root)
+            if owner==mic then
+                root:CreateDivider()
+                root:CreateCheckbox(t("Lock microphone position","Blocca posizione"),function() return TF.db.lockMic end,
+                    function() TF.db.lockMic=not TF.db.lockMic end)
+                root:CreateButton(t("Reset microphone position","Ripristina posizione"),function()
+                    TF.db.micX,TF.db.micY=nil,nil
+                    placeMic()
+                end)
+            end
+        end)
+    end
+    mic:RegisterForClicks("LeftButtonUp","RightButtonUp","MiddleButtonUp")
+    mic:RegisterForDrag("LeftButton")
+    local micDragged,micMoving=false,false
+    mic:SetScript("OnMouseDown",function() micDragged=false end)
+    mic:SetScript("OnDragStart",function(self)
+        micDragged=true
+        if TF.db.lockMic then return end
+        micMoving=true
+        GameTooltip:Hide()
+        self:StartMoving()
     end)
+    local function stopMicDrag(self)
+        if not micMoving then return end
+        micMoving=false
+        self:StopMovingOrSizing()
+        local x,y=self:GetCenter()
+        local left,bottom=UIParent:GetLeft(),UIParent:GetBottom()
+        local width,height=UIParent:GetSize()
+        if x and y and left and bottom and width>0 and height>0 then
+            TF.db.micX=math.max(0,math.min(1,(x-left)/width))
+            TF.db.micY=math.max(0,math.min(1,(y-bottom)/height))
+            placeMic()
+        end
+    end
+    mic:SetScript("OnDragStop",stopMicDrag)
+    mic:SetScript("OnHide",stopMicDrag)
+    mic:SetScript("OnClick",function(self,which)
+        if micDragged then micDragged=false; return end
+        if which=="RightButton" and not IsShiftKeyDown() then showDestinationMenu(self)
+        elseif which=="RightButton" then TF.micAction(2)
+        elseif which=="MiddleButton" then TF.micAction(3)
+        elseif not TF.db.enabled then
+            TF.notice("Enable chat integration in Talking Forever settings.","Abilita l’integrazione della chat nelle impostazioni di Talking Forever.")
+        else
+            TF.focusPausedDraft()
+            TF.micAction(1)
+        end
+    end)
+    mic:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+        GameTooltip:AddLine("Talking Forever")
+        if shownRoute then
+            local name=TF.labels[shownRoute.kind]
+            if shownRoute.target then name=name.." · "..shownRoute.target end
+            GameTooltip:AddLine((shownDraft and t("Current draft: ","Bozza aperta: ") or
+                t("Next draft: ","Prossima bozza: "))..name)
+        elseif shownLabel then
+            GameTooltip:AddLine(t("Choose a destination when chat opens.","Scegli la destinazione quando si apre la chat."))
+        else
+            GameTooltip:AddLine(t("No chat destination available.","Nessuna destinazione disponibile."))
+        end
+        if shownPaused then
+            GameTooltip:AddLine(t("Left-click to return to the draft.","Clic sinistro per tornare alla bozza."))
+        else
+            GameTooltip:AddLine(t("Left-click to start or finish dictation.","Clic sinistro per avviare o terminare la dettatura."))
+        end
+        GameTooltip:AddLine(t("Right-click to change destination.","Clic destro per cambiare destinazione."))
+        GameTooltip:AddLine(t("Shift + right-click to copy. Middle-click to cancel.","Maiusc + clic destro per copiare. Clic centrale per annullare."),1,1,1,true)
+        GameTooltip:Show()
+    end)
+    mic:SetScript("OnLeave",function() GameTooltip:Hide() end)
     updateDestination()
-    label(panel,t("WoW shortcuts","Scorciatoie di WoW"),20,-344,"GameFontNormalLarge")
+    label(panel,t("WoW shortcuts","Scorciatoie di WoW"),20,-374,"GameFontNormalLarge")
     local keys=label(panel,t("The optional Open chat for dictation binding opens the selected chat. You can assign it in WoW Keybindings. The floating microphone already opens chat.",
-        "Il comando facoltativo «Apri la chat per dettare» apre la chat scelta. Puoi assegnarlo dai comandi di WoW. Il microfono mobile apre già la chat."),20,-373)
+        "Il comando facoltativo «Apri la chat per dettare» apre la chat scelta. Puoi assegnarlo dai comandi di WoW. Il microfono mobile apre già la chat."),20,-403)
     keys:SetWidth(470)
     keys:SetJustifyH("LEFT")
-    local result=label(panel,t("Find out what a key or mouse button does in WoW.","Scopri cosa fa in WoW un tasto o un pulsante del mouse."),20,-459)
+    local result=label(panel,t("Find out what a key or mouse button does in WoW.","Scopri cosa fa in WoW un tasto o un pulsante del mouse."),20,-489)
     result:SetWidth(470)
     result:SetJustifyH("LEFT")
     local listen=CreateFrame("EditBox",nil,panel)
     listen:SetAutoFocus(false)
     listen:SetSize(1,1)
-    listen:SetPoint("TOPLEFT",20,-452)
+    listen:SetPoint("TOPLEFT",20,-482)
     listen:SetMaxLetters(1)
     listen:Hide()
     local probe
@@ -187,7 +359,7 @@ local function setup()
         result:SetText((formatted or key).."  —  "..(action and action~="" and
             (_G["BINDING_NAME_"..action] or action) or t("Available in WoW","Libero in WoW")))
     end
-    probe=button(panel,t("Test a shortcut","Prova una scorciatoia"),20,-421,230,function()
+    probe=button(panel,t("Test a shortcut","Prova una scorciatoia"),20,-451,230,function()
         if listen:IsShown() then finish(); return end
         listen:Show()
         listen:SetFocus()
@@ -214,7 +386,7 @@ local function setup()
     panel:HookScript("OnHide",function() if listen:IsShown() then finish() end end)
     category=Settings.RegisterCanvasLayoutCategory(panel,panel.name)
     Settings.RegisterAddOnCategory(category)
-    TF.initVoiceDraft()
+    TF.initVoiceDraft(mic,showMicDestination)
     minimap=CreateFrame("Button","TalkingForeverMapButton",Minimap)
     minimap:SetSize(31,31)
     minimap:SetFrameStrata("MEDIUM")
@@ -251,14 +423,16 @@ local function setup()
         self:SetScript("OnUpdate",nil)
     end)
     minimap:SetScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
-    minimap:SetScript("OnClick",function(_,which)
+    minimap:SetScript("OnClick",function(self,which)
         if dragged then dragged=false; return end
-        TalkingForever_Settings()
+        if which=="RightButton" then showDestinationMenu(self)
+        else TalkingForever_Settings() end
     end)
     minimap:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_LEFT")
         GameTooltip:AddLine("Talking Forever")
-        GameTooltip:AddLine(t("Click to open settings.","Clic per aprire le impostazioni."))
+        GameTooltip:AddLine(t("Left-click to open settings.","Clic sinistro per aprire le impostazioni."))
+        GameTooltip:AddLine(t("Right-click to choose the automatic chat destination.","Clic destro per scegliere la destinazione automatica."))
         GameTooltip:AddLine(t("Drag around the minimap rim.","Trascina lungo il bordo della minimappa."))
         GameTooltip:Show()
     end)

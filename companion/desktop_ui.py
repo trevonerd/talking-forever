@@ -2,10 +2,13 @@
 import sys
 import webbrowser
 import tkinter as tk
+import ctypes as C
+from ctypes import wintypes as W
 from pathlib import Path
 from tkinter import ttk
 from PIL import Image, ImageOps, ImageTk
-from platform_win import ACTION_NAMES, VOICE_ACTIONS
+from platform_win import (ACTION_NAMES, VOICE_ACTIONS, client_to_screen, foreground,
+                          get_client_rect, get_parent, get_style, set_dpi, set_style, set_window_pos)
 
 BG="#101b1e"
 PANEL="#17282c"
@@ -14,6 +17,56 @@ GOLD="#e6c98d"
 TEXT="#f0eee4"
 MUTED="#b2c5c2"
 LINE="#354849"
+MIC_DOT=(184,184,249,249)
+MIC_DOT_OUTLINE="#e0b774"
+
+
+class MicIndicator:
+    """Paint the audio state over WoW's own button, with mouse input passing through."""
+
+    def __init__(self,root):
+        self.window=tk.Toplevel(root)
+        self.window.withdraw()
+        self.window.overrideredirect(True)
+        self.window.attributes("-transparentcolor","#ff00ff")
+        self.canvas=tk.Canvas(self.window,bg="#ff00ff",highlightthickness=0,borderwidth=0)
+        self.canvas.pack(fill="both",expand=True)
+        self.circle=self.canvas.create_oval(0,0,0,0,outline=MIC_DOT_OUTLINE)
+        self.window.update_idletasks()
+        widget=self.window.winfo_id()
+        self.hwnd=get_parent(widget) or widget
+        # WS_EX_LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE
+        set_style(self.hwnd,-20,get_style(self.hwnd,-20)|0x080800A0)
+        self.view=None
+
+    def update(self,button,color):
+        if button and color:
+            hwnd,(x,y,size)=button
+            previous=set_dpi(C.c_void_p(-4))
+            try:
+                client=W.RECT()
+                origin=W.POINT(x,y)
+                if (hwnd==foreground() and get_client_rect(hwnd,C.byref(client))
+                        and x>=0 and y>=0 and x+size<=client.right and y+size<=client.bottom
+                        and client_to_screen(hwnd,C.byref(origin))):
+                    offset=round(size*MIC_DOT[0]/256)
+                    diameter=max(1,round(size*(MIC_DOT[2]+1)/256)-offset)
+                    view=(origin.x+offset,origin.y+offset,diameter,color)
+                    if view!=self.view:
+                        self.canvas.configure(width=diameter,height=diameter)
+                        self.canvas.coords(self.circle,0,0,diameter-1,diameter-1)
+                        self.canvas.itemconfigure(self.circle,fill=color,width=max(1,round(size*5/256)))
+                        if self.view is None:
+                            self.window.deiconify()
+                        # HWND_TOPMOST and SWP_NOACTIVATE | SHOWWINDOW
+                        set_window_pos(self.hwnd,C.c_void_p(-1),*view[:2],diameter,diameter,0x50)
+                        self.view=view
+                    return
+            finally:
+                if previous: set_dpi(previous)
+        if self.view is not None:
+            self.window.withdraw()
+            self.view=None
 
 def theme(root):
     style=ttk.Style(root)

@@ -334,32 +334,67 @@ class AddonTests(unittest.TestCase):
               function UIParent:GetEffectiveScale() return 1 end
               function UIParent:GetWidth() return 500 end
               function UIParent:GetHeight() return 500 end
+              function UIParent:GetSize() return 500,500 end
+              function UIParent:GetLeft() return 0 end
+              function UIParent:GetTop() return 500 end
+              function UIParent:GetBottom() return 0 end
+              function UIParent:HookScript(k,cb) self[k]=cb end
               function Minimap:HookScript(k,cb) self[k]=cb end
               function GetCursorPosition() return px,py end
               function GetMinimapShape() return shape or 'ROUND' end
               GameTooltip={Hide=function() end}
               function GetLocale() return locale end
+              function IsInGroup() return inGroup end
+              function IsInGuild() return false end
+              function IsShiftKeyDown() return shift end
               function tContains(t,v) for _,i in ipairs(t) do if i==v then return true end end end
               function CreateFrame(kind,name,parent,template)
                 local f={scripts={}}
-                function f:SetText(v) if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
+                function f:SetText(v) self.text=v; if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
                   if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end end
+                function f:GetUnboundedStringWidth() return #self.text*5 end
                 function f:HookScript(k,v) self.scripts[k]=v end
                 function f:Hide() self.shown=false end
                 function f:Show() self.shown=true end
+                function f:SetShown(v) self.shown=v end
                 function f:IsShown() return self.shown end
                 if kind=="EditBox" then capture=f end
                 function f:SetScript(k,v) self.scripts[k]=v end
                 function f:SetPoint(...) self.point={...} end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
+                function f:Update() dropdownUpdated=true end
                 function f:RegisterEvent(e) if e=='ADDON_LOADED' then loader=self end end
                 function f:CreateTexture() return CreateFrame('Texture') end
+                f.GetHighlightTexture=f.CreateTexture
+                f.GetPushedTexture=f.CreateTexture
                 f.CreateMaskTexture=f.CreateTexture
-                function f:CreateFontString() return CreateFrame('Font') end
+                function f:CreateFontString()
+                    local font=CreateFrame('Font')
+                    if self==channelTag then channelText=font end
+                    return font
+                end
                 setmetatable(f,{__index=function() return function() end end})
                 if name=='TalkingForeverMapButton' then map=f end
+                if mic and parent==mic and template=='BackdropTemplate' then channelTag=f end
+                if name=='TalkingForeverMicrophone' then
+                    mic=f
+                    function f:GetTop() return micTop or 300 end
+                    function f:GetCenter() return 320,250 end
+                    function f:StartMoving() self.moving=true end
+                    function f:StopMovingOrSizing() self.moving=false end
+                end
                 return f
               end
+              function createRadio(self,label,checked,choose,value)
+                  self.choices[value]={checked=checked,choose=choose}
+              end
+              MenuUtil={CreateContextMenu=function(owner,fn)
+                  contextOwner=owner
+                  context={choices={},CreateRadio=createRadio,CreateTitle=function(_,title) contextTitle=title end,
+                      CreateCheckbox=function(_,_,_,toggle) toggleLock=toggle end,
+                      CreateButton=function(_,_,callback) resetMic=callback end,CreateDivider=function() end}
+                  fn(owner,context)
+              end}
               Settings={RegisterCanvasLayoutCategory=function(p,n)
                   assert(n=='Talking Forever'); return {GetID=function() return 31 end} end,
                 RegisterAddOnCategory=function(c) registered=true end,
@@ -370,7 +405,41 @@ class AddonTests(unittest.TestCase):
               """)
             for file in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
                 l.eval("assert(loadstring(...))",(ROOT/"TalkingForever"/file).read_text("utf8"))("TalkingForever",l.globals().ns)
-            l.execute("loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever');assert(registered and TalkingForeverDB.enabled);map.scripts.OnClick(map,'RightButton');assert(opened);opened=false;map.scripts.OnClick(map,'LeftButton');assert(opened);SlashCmdList.TALKINGFOREVER('')")
+            l.execute("""
+              local initVoiceDraft=ns.initVoiceDraft
+              ns.initVoiceDraft=function(mic,refresh) showDestination=refresh; initVoiceDraft(mic,refresh) end
+              loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
+              assert(registered and TalkingForeverDB.enabled and channelText.text==ns.t('Choose channel','Scegli canale'))
+              assert(channelTag.point[1]=='BOTTOM' and channelTag.point[2]==mic and channelTag.point[3]=='TOP')
+              map.scripts.OnClick(map,'RightButton')
+              assert(not opened and contextOwner==map and context.choices.ASK.checked('ASK'))
+              assert(contextTitle==ns.t('Automatic chat destination','Destinazione automatica'))
+              context.choices.PARTY.choose('PARTY')
+              assert(TalkingForeverDB.destination=='PARTY' and dropdownUpdated)
+              showDestination(nil,false); assert(channelText.text==ns.t('Choose channel','Scegli canale'))
+              inGroup=true; showDestination(nil,false); assert(channelText.text==ns.labels.PARTY)
+              showDestination({kind='CHANNEL',target='Trade',channel=2},true); assert(channelText.text=='Trade')
+              micTop=490
+              showDestination({kind='WHISPER',target='Alba'},true)
+              assert(channelText.text==ns.labels.WHISPER and channelTag.point[1]=='TOP')
+              showDestination(nil,true); assert(not channelTag.shown)
+              ns.micAction=function(action) clicked=action end
+              mic.scripts.OnClick(mic,'RightButton')
+              assert(contextOwner==mic and context.choices.PARTY.checked('PARTY') and not clicked)
+              shift=true; mic.scripts.OnClick(mic,'RightButton'); assert(clicked==2)
+              shift=false; mic.scripts.OnClick(mic,'MiddleButton'); assert(clicked==3)
+              mic.scripts.OnClick(mic,'LeftButton'); assert(clicked==1)
+              clicked=nil
+              mic.scripts.OnDragStart(mic); assert(mic.moving)
+              mic.scripts.OnDragStop(mic); assert(not mic.moving and TalkingForeverDB.micX==.64 and TalkingForeverDB.micY==.5)
+              mic.scripts.OnClick(mic,'LeftButton'); assert(not clicked)
+              toggleLock(); assert(TalkingForeverDB.lockMic)
+              mic.scripts.OnDragStart(mic); assert(not mic.moving)
+              mic.scripts.OnClick(mic,'LeftButton'); assert(not clicked)
+              resetMic(); assert(TalkingForeverDB.micX==nil and mic.point[1]=='RIGHT')
+              map.scripts.OnClick(map,'LeftButton'); assert(opened)
+              SlashCmdList.TALKINGFOREVER('')
+            """)
             l.execute("""
               function IsShiftKeyDown() return false end
               function IsControlKeyDown() return true end
@@ -382,11 +451,10 @@ class AddonTests(unittest.TestCase):
               assert(capture:IsShown())
               capture.scripts.OnKeyDown(capture,"J")
               assert(not capture:IsShown() and lastCheck:find("Jump"))
-              local choices={}
-              dropdown.menu(dropdown,{CreateRadio=function(_,label,checked,choose,value)
-                  choices[value]={checked=checked,choose=choose}
-              end})
-              assert(choices.ASK.checked("ASK"))
+              local root={choices={},CreateRadio=createRadio}
+              dropdown.menu(dropdown,root)
+              local choices=root.choices
+              assert(choices.PARTY.checked("PARTY"))
               choices.GUILD.choose("GUILD")
               assert(TalkingForeverDB.destination=="GUILD" and choices.GUILD.checked("GUILD"))
               assert(math.abs(math.sqrt(map.point[4]^2+map.point[5]^2)-85)<.001)
@@ -442,10 +510,13 @@ class AddonTests(unittest.TestCase):
     def test_visible_draft_keeps_identity_until_hidden_and_end_prepares_append(self):
         self.lua.execute("""
           IsShiftKeyDown=box.IsPassword; IsAltKeyDown=box.IsPassword; IsControlKeyDown=box.IsPassword
+          function GetCurrentKeyBoardFocus() return keyboardFocus end
           box.focus=true; box.value='testo già scritto'
           a=ns.draftStatus(); box.focus=false
-          b,_,_,_,flags=ns.draftStatus(); assert(a==b and flags==8)
-          box.focus=true; box:OnMouseDown(); box:OnKeyUp('END')
+          b,_,_,_,flags,_,_,route=ns.draftStatus(); assert(a==b and flags==8 and route.kind=='SAY')
+          keyboardFocus={}; ns.focusPausedDraft(); assert(not box.focus)
+          keyboardFocus=nil; ns.focusPausedDraft(); assert(box.focus and ns.draftStatus()==a)
+          box:OnMouseDown(); box:OnKeyUp('END')
           c,_,_,_,flags=ns.draftStatus(); assert(c==a and flags==7)
           assert(box.value=='testo già scritto')
           box:OnHide(); assert(ns.draftStatus()~=a)
@@ -484,7 +555,11 @@ class AddonTests(unittest.TestCase):
         self.assertIn("## Interface: 16001",toc)
         for f in toc:
             if f and not f.startswith("#"): self.assertTrue((folder/f).is_file())
-        self.assertEqual(len(ElementTree.parse(folder/"Bindings.xml").getroot()),2)
+        bindings={binding.get("name"):binding.text for binding in ElementTree.parse(folder/"Bindings.xml").getroot()}
+        self.assertEqual(bindings,{
+            "TALKINGFOREVER_DRAFT":"TalkingForever_OpenDraft()",
+            "TALKINGFOREVER_SETTINGS":"TalkingForever_Settings()",
+        })
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

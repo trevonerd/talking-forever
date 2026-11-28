@@ -2,12 +2,12 @@
 import ctypes as C
 from ctypes import wintypes as W
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
-from platform_win import api, foreground, user, key_state, sequence
+from platform_win import api, foreground, user, key_state, sequence, client_to_screen, get_client_rect, set_dpi
 from speech import literal
 
 gdi = C.WinDLL("gdi32", use_last_error=True)
-client_to_screen = api(user,"ClientToScreen",W.BOOL,W.HWND,C.POINTER(W.POINT))
 get_dc = api(user,"GetDC",W.HDC,W.HWND)
 release_dc = api(user,"ReleaseDC",C.c_int,W.HWND,W.HDC)
 make_dc = api(gdi,"CreateCompatibleDC",W.HDC,W.HDC)
@@ -17,8 +17,8 @@ select = api(gdi,"SelectObject",W.HANDLE,W.HDC,W.HANDLE)
 delete = api(gdi,"DeleteObject",W.BOOL,W.HANDLE)
 blit = api(gdi,"BitBlt",W.BOOL,W.HDC,C.c_int,C.c_int,C.c_int,C.c_int,W.HDC,C.c_int,C.c_int,W.DWORD)
 flush = api(gdi,"GdiFlush",W.BOOL)
-set_dpi = api(user,"SetThreadDpiAwarenessContext",W.HANDLE,W.HANDLE)
-WIDE,HIGH = 24,54
+WIDE,DRAFT_HIGH,MIC_HIGH,MIC_BOUNDS_HIGH = 24,54,81,102
+STRIP_WIDTH,STRIP_HEIGHT = 102,6
 
 @dataclass(frozen=True)
 class Draft:
@@ -38,9 +38,11 @@ class Draft:
                 and self.revision==other.revision and self.used==other.used
                 and self.fingerprint==other.fingerprint)
 
-def badge_rows(pixels):
+def badge_rows(pixels, start=0, end=DRAFT_HIGH):
+    if len(pixels)==4*STRIP_WIDTH*STRIP_HEIGHT:
+        return strip_rows(pixels,start//3,end//3)
     rows=[]
-    for y in range(1,min(HIGH,len(pixels)//(4*WIDE)),3):
+    for y in range(start+1,min(end,len(pixels)//(4*WIDE)),3):
         value=0
         for x in range(1,WIDE,3):
             start=4*(WIDE*y+x)
@@ -53,6 +55,27 @@ def badge_rows(pixels):
             rows.append(value)
             continue
         break
+    return rows
+
+def strip_rows(pixels, start, end):
+    rows=[]
+    for column in range(start,end):
+        value=0
+        for scanlines in ((1,0,2),(4,3,5)):
+            for y in scanlines:
+                index=4*(STRIP_WIDTH*y+3*column+1)
+                blue,green,red=pixels[index:index+3]
+                # Blue is constant in the strip and measures the client's color shift.
+                shift=blue-24
+                if abs(shift)>10: continue
+                red,green=red-shift,green-shift
+                r,g=(red+8)//16,(green+8)//16
+                if 1<=r<=4 and 1<=g<=4 and abs(red-16*r)<=7 and abs(green-16*g)<=7:
+                    value=16*value+4*(r-1)+(g-1)
+                    break
+            else:
+                return rows
+        rows.append(value)
     return rows
 
 def decode(hwnd,pixels):
@@ -78,31 +101,62 @@ def opening_key(hwnd,pixels):
     if len(rows)==5 and 7<=rows[2]<=12 and rows==[213,58,rows[2],255-rows[2],147]:
         return rows[2]
 
+class MicSignal(NamedTuple):
+    epoch: int
+    sequence: int
+    clicks: int
+    choosing: bool
+    bounds: tuple[int, int, int] | None = None
+
+def decode_mic(hwnd,pixels):
+    rows=badge_rows(pixels,DRAFT_HIGH,MIC_HIGH)
+    if (len(rows)==9 and rows[:2]==[204,91] and rows[7] in (0,1)
+            and rows[8]==sum(i*v for i,v in enumerate(rows[:8],1))%251):
+        epoch=int.from_bytes(bytes(rows[2:5]),"big")
+        if epoch:
+            box=badge_rows(pixels,MIC_HIGH,MIC_BOUNDS_HIGH)
+            bounds=None
+            if len(box)==7 and box[0]==215 and box[5] and box[6]==sum(i*v for i,v in enumerate(box[:6],1))%251:
+                bounds=(256*box[1]+box[2],256*box[3]+box[4],box[5])
+            return MicSignal(epoch,rows[5],rows[6],bool(rows[7]),bounds)
+
 def read_badge(hwnd,decoder=decode):
-    """Copy just the visible addon badge at client pixel (8,8), including on secondary monitors."""
+    """Sample the compact bottom-edge receipt, with support for older addons."""
     if not hwnd or foreground()!=hwnd: return None
     previous=set_dpi(C.c_void_p(-4))
-    desktop=memory=bitmap=old=None
+    desktop=memory=None
     try:
-        point=W.POINT(8,8)
-        if not client_to_screen(hwnd,C.byref(point)): return None
         desktop=get_dc(None)
         if not desktop: return None
         memory=make_dc(desktop)
         if not memory: return None
         import struct
-        header=C.create_string_buffer(struct.pack("<IiiHHIIiiII",40,WIDE,-HIGH,1,32,0,0,0,0,0,0))
-        bits=C.c_void_p()
-        bitmap=make_dib(memory,header,0,C.byref(bits),None,0)
-        if not bitmap or not bits.value: return None
-        old=select(memory,bitmap)
-        if not old or not blit(memory,0,0,WIDE,HIGH,desktop,point.x,point.y,0x00CC0020): return None
-        flush()
+        def read_region(x,y,width,height):
+            point=W.POINT(x,y)
+            if not client_to_screen(hwnd,C.byref(point)): return None
+            header=C.create_string_buffer(struct.pack("<IiiHHIIiiII",40,width,-height,1,32,0,0,0,0,0,0))
+            bits=C.c_void_p()
+            bitmap=make_dib(memory,header,0,C.byref(bits),None,0)
+            old=None
+            try:
+                if not bitmap or not bits.value: return None
+                old=select(memory,bitmap)
+                if not old or not blit(memory,0,0,width,height,desktop,point.x,point.y,0x00CC0020): return None
+                flush()
+                if foreground()==hwnd:
+                    return decoder(hwnd,C.string_at(bits,width*height*4))
+            finally:
+                if old: select(memory,old)
+                if bitmap: delete(bitmap)
+
+        bounds=W.RECT()
+        if get_client_rect(hwnd,C.byref(bounds)) and bounds.right>=STRIP_WIDTH+4 and bounds.bottom>=STRIP_HEIGHT+1:
+            result=read_region(4,bounds.bottom-STRIP_HEIGHT-1,STRIP_WIDTH,STRIP_HEIGHT)
+            if result is not None: return result
         if foreground()==hwnd:
-            return decoder(hwnd,C.string_at(bits,WIDE*HIGH*4))
+            height=MIC_BOUNDS_HIGH if decoder is decode_mic else DRAFT_HIGH
+            return read_region(8,8,WIDE,height)
     finally:
-        if old: select(memory,old)
-        if bitmap: delete(bitmap)
         if memory: delete_dc(memory)
         if desktop: release_dc(None,desktop)
         if previous: set_dpi(previous)
@@ -201,7 +255,7 @@ def submit_draft(draft):
     return count>0
 
 def request_chat(hwnd):
-    """One overlay click invokes the native draft binding advertised by this addon."""
+    """Invoke the native draft binding advertised by the addon."""
     number=read_badge(hwnd,opening_key)
     if not number: return False
     vk=0x6F+number

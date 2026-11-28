@@ -51,20 +51,17 @@ class Options:
         fill=self.check(general,"autofill","Fill the open chat draft","Inserisci il testo nella chat aperta")
         later=self.check(general,"open_after","Open chat after hands-free recording","Apri la chat dopo la registrazione a mani libere")
         copy=self.check(general,"autocopy","Auto-copy in clipboard-only mode","Copia automaticamente in modalità solo appunti")
-        overlay=self.check(general,"overlay","Show the floating microphone","Mostra il microfono mobile")
-        lock=self.check(general,"locked","Lock microphone position","Blocca la posizione del microfono")
-        reset=ttk.Button(general,text=self.t("Reset position","Ripristina posizione"),style="Link.TButton",
-                         command=lambda:self.cfg.update(position=[]))
-        reset.grid(row=self.row-1,column=1,sticky="e")
         def update_controls():
-            copy.state(["disabled"] if self.values["autofill"].get() else ["!disabled"])
-            later.state(["!disabled"] if self.values["autofill"].get() else ["disabled"])
-            mic_state=["!disabled"] if self.values["overlay"].get() else ["disabled"]
-            lock.state(mic_state)
-            reset.state(mic_state)
+            autofill=self.values["autofill"].get()
+            copy.state(["disabled"] if autofill else ["!disabled"])
+            later.state(["!disabled"] if autofill else ["disabled"])
         fill.configure(command=update_controls)
-        overlay.configure(command=update_controls)
         update_controls()
+        ttk.Label(general,style="Hint.TLabel",wraplength=460,text=self.t(
+            "Move the microphone in WoW. To hide it, open Talking Forever in WoW’s AddOns settings.",
+            "Sposta il microfono in WoW. Per nasconderlo, apri Talking Forever nelle impostazioni degli addon di WoW."
+        )).grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(6,2))
+        self.row+=1
         ttk.Separator(general).grid(row=self.row,column=0,columnspan=2,sticky="ew",pady=8)
         self.row+=1
         self.select(general,"ui","Interface language","Lingua interfaccia",{"en":"English","it":"Italiano"})
@@ -191,7 +188,6 @@ class Options:
         self.app.session.cfg=cfg
         if cfg["ui"]==previous["ui"] or any(cfg[k]!=previous[k] for k in cfg if k!="ui"):
             self.app.session.prepare()
-        self.app.place_badge()
         self.close()
         if cfg["ui"]!=previous["ui"]:
             self.app.refresh_language()

@@ -28,6 +28,17 @@ def badge_pixels():
         pixels.extend(scan*3)
     return pixels
 
+def strip_pixels(cells):
+    pixels=bytearray()
+    for half in (0,1):
+        scan=bytearray()
+        for i in range(34):
+            cell=cells[2*i+half+1]
+            bgra=bytes(round(channel*255) for channel in (cell.blue,cell.green,cell.red,1)) if cell.shown else bytes(4)
+            scan.extend(bgra*3)
+        pixels.extend(scan*3)
+    return pixels
+
 class DraftTests(unittest.TestCase):
     def app(self, rows=()):
         app=App.__new__(App)
@@ -43,6 +54,8 @@ class DraftTests(unittest.TestCase):
         app.request_until=0
         app.fg=Mock()
         app.opening_chat=None
+        app.mic_cursor=None
+        app.choosing_destination=False
         app.awaiting=app.manual_clip=None
         app.copy_requested=False
         app.confirmed=deque(maxlen=32)
@@ -126,7 +139,9 @@ class DraftTests(unittest.TestCase):
                 function f:CreateFontString() return CreateFrame() end
                 function f:CreateTexture()
                     local tile=CreateFrame()
-                    function tile:SetColorTexture(r,g,b,a) self.value=r end
+                    function tile:SetColorTexture(r,g,b,a) self.red,self.green,self.blue=r,g,b end
+                    function tile:SetShown(v) self.shown=v end
+                    function tile:Hide() self.shown=false end
                     table.insert(cells,tile)
                     return tile
                 end
@@ -137,14 +152,18 @@ class DraftTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]/"TalkingForever"/"VoiceDraft.lua"
         runtime.eval("assert(loadstring(...))",source.read_text("utf8"))("TalkingForever",runtime.globals().ns)
         runtime.execute("ns.draftStatus=function() return 0x123456,2,0,255,1,33,0 end; ns.initVoiceDraft(); update()")
-        cells=runtime.globals().cells
-        pixels=bytearray()
-        for row in range(18):
-            scan=b"".join(bytes([255*cells[row*8+col+1].value])*12 for col in range(8))
-            pixels.extend(scan*3)
+        pixels=strip_pixels(runtime.globals().cells)
         state=d.decode(123,pixels)
         self.assertEqual(state,replace(ORIGIN,destination=33,fingerprint=0))
         self.assertEqual(state.heartbeat,12)
+        rendered={16:8,32:26,48:44,64:62}
+        for y in range(d.STRIP_HEIGHT):
+            for x in range(d.STRIP_WIDTH):
+                i=4*(d.STRIP_WIDTH*y+x)
+                if pixels[i]==24:
+                    divisor=4 if y>=4 else 1
+                    pixels[i:i+3]=bytes(color//divisor for color in (17,rendered[pixels[i+1]],rendered[pixels[i+2]]))
+        self.assertEqual(d.decode(123,pixels),state)
 
     def test_native_windows_clipboard_and_partial_edit_limits(self):
         import subprocess
@@ -152,19 +171,27 @@ class DraftTests(unittest.TestCase):
         run=subprocess.run([sys.executable,str(fixture)],capture_output=True,timeout=20)
         self.assertEqual(run.returncode,0,run.stderr)
 
-    def test_closed_chat_marker_opens_configured_binding_on_single_mic_click(self):
+    def test_native_microphone_opens_and_controls_the_confirmed_draft_once(self):
         from lupa.lua51 import LuaRuntime
         lua=LuaRuntime()
         lua.execute("""
             ns={t=function(en,it) return en end,db={enabled=true}}
+            mic={IsVisible=function() return true end, GetLeft=function() return 1810 end,
+                 GetTop=function() return 560 end, GetWidth=function() return 40 end}
+            ns.choosingDestination=function() return choosing end
             ChatFrameUtil={GetActiveWindow=function() return nil end}
-            UIParent={GetWidth=function() return 1920 end}
+            UIParent={GetWidth=function() return 1920 end, GetLeft=function() return 0 end,
+                      GetTop=function() return 1080 end}
             function GetPhysicalScreenSize() return 1920,1080 end
             function InCombatLockdown() return false end
             function GetCurrentKeyBoardFocus() return nil end
             actions={["CTRL-SHIFT-F12"]="EXISTING"}
-            function GetBindingAction(chord) return actions[chord] or "" end
-            function SetOverrideBinding(frame,priority,chord,command) actions[chord]=command end
+            overrides={}
+            function GetBindingAction(chord,override)
+                return (override and overrides[chord]) or actions[chord] or ""
+            end
+            function SetOverrideBinding(frame,priority,chord,command) overrides[chord]=command end
+            function ClearOverrideBindings() overrides={} end
             C_Timer={After=function(_,cb) cb() end}
             EventRegistry={RegisterCallback=function() end}
             cells={}
@@ -173,7 +200,9 @@ class DraftTests(unittest.TestCase):
                 function f:CreateFontString() return CreateFrame() end
                 function f:CreateTexture()
                     local tile=CreateFrame()
-                    function tile:SetColorTexture(r,g,b,a) self.value=r end
+                    function tile:SetColorTexture(r,g,b,a) self.red,self.green,self.blue=r,g,b end
+                    function tile:SetShown(v) self.shown=v end
+                    function tile:Hide() self.shown=false end
                     table.insert(cells,tile)
                     return tile
                 end
@@ -185,40 +214,113 @@ class DraftTests(unittest.TestCase):
         """)
         source=Path(__file__).resolve().parents[1]/"TalkingForever"/"VoiceDraft.lua"
         lua.eval("assert(loadstring(...))",source.read_text("utf8"))("TalkingForever",lua.globals().ns)
-        lua.execute('ns.initVoiceDraft(); bind(); update(); assert(actions["CTRL-SHIFT-F12"]=="EXISTING"); assert(actions["CTRL-SHIFT-F11"]=="TALKINGFOREVER_DRAFT")')
+        lua.execute("""
+            ns.initVoiceDraft(mic); bind(); update()
+            assert(GetBindingAction('CTRL-SHIFT-F12',true)=='EXISTING')
+            assert(GetBindingAction('CTRL-SHIFT-F11',true)=='TALKINGFOREVER_DRAFT')
+        """)
         cells=lua.globals().cells
-        pixels=bytearray()
-        for row in range(5):
-            scan=b"".join(bytes([255*cells[row*8+col+1].value])*12 for col in range(8))
-            pixels.extend(scan*3)
+        def pixels():
+            return strip_pixels(cells)
         a=self.app()
-        a.drag=a.active_draft=a.session.release_at=None
-        a.fg=Mock()
+        a.active_draft=a.session.release_at=None
         a.session.stream=None
         a.session.ready=True
-        with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=None) as badge,patch("delivery.foreground",return_value=123),patch("delivery.read_badge",side_effect=lambda hwnd,fn:fn(hwnd,pixels)),patch("delivery.key_state",return_value=0),patch("delivery.send_input",return_value=6) as send:
-            App.drag_end(a,None)
+        draft=None
+        def read(hwnd, decoder=d.decode):
+            return draft if decoder is d.decode else decoder(hwnd,pixels())
+        with patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=read),patch("delivery.foreground",return_value=123),patch("delivery.read_badge",side_effect=read),patch("delivery.key_state",return_value=0),patch("delivery.send_input",return_value=6) as send:
+            a.poll_mic(True)
+            self.assertEqual(a.mic_bounds,(123,(1810,520,40)))
+            lua.execute("ns.micAction(1)")
+            a.poll_mic(True)
+            a.poll_mic(True)
             self.assertIsNotNone(a.opening_chat)
             a.session.start.assert_not_called()
             a.cfg["mode"]="Always"
-            badge.return_value=ORIGIN
+            draft=ORIGIN
+            lua.execute("choosing=true; update(nil,.12)")
+            a.poll_mic(True)
+            self.assertTrue(a.choosing_destination)
+            a.watch_chat(True)
+            a.session.start.assert_not_called()
+            draft=replace(ORIGIN,flags=17)
+            lua.execute("choosing=false; update(nil,.12)")
+            a.poll_mic(True)
             a.watch_chat(True)
             a.session.start.assert_called_once_with("always")
             events=send.call_args.args[1]
             self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in events],[(17,0),(16,0),(122,0),(122,2),(16,2),(17,2)])
             a.session.stream=True
-            App.drag_end(a,None)
+            callbacks=Mock()
+            a.session.release=callbacks.release
+            a.copy=callbacks.copy
+            a.cancel_phrase=callbacks.cancel
+            lua.execute("ns.micAction(1); ns.micAction(2); ns.micAction(3)")
+            a.poll_mic(True)
+            a.poll_mic(True)
             self.assertEqual(send.call_count,1)
-            a.drag=(10,20,30,40,True)
-            with patch("app.settings.save"):
-                App.drag_end(a,None)
-            a.session.release.assert_called_once()
+            self.assertEqual([item[0] for item in callbacks.mock_calls],["release","copy","cancel"])
+            a.poll_mic(False)
+            lua.execute("ns.micAction(1)")
+            a.poll_mic(True)
+            callbacks.release.assert_called_once()
+            corrupted=pixels()
+            for y in range(3):
+                checksum_pixel=(y*d.STRIP_WIDTH+3*26+1)*4
+                corrupted[checksum_pixel:checksum_pixel+3]=b"\x80"*3
+            self.assertIsNone(d.decode_mic(123,corrupted))
+            self.assertIsNone(d.decode_mic(123,bytes(d.STRIP_WIDTH*d.STRIP_HEIGHT*4)))
+        lua.execute("""
+            actions['CTRL-SHIFT-F11']='NEW_BINDING'
+            bind(); update(nil,.12)
+            assert(GetBindingAction('CTRL-SHIFT-F11',true)=='NEW_BINDING')
+            assert(GetBindingAction('CTRL-SHIFT-F10',true)=='TALKINGFOREVER_DRAFT')
+        """)
 
     def test_game_does_not_receive_control_characters(self):
         self.assertEqual(d.append_text(ORIGIN,ORIGIN,"/run\n|Hi"),"／run ¦Hi")
         for raw in ("\n","\r","\t","/run","|Htest","hello\x1b"):
             with self.assertRaises(ValueError):
                 d.paste_text(ORIGIN,raw,Mock())
+
+    def test_native_click_history_wraps_without_replaying_after_reload_or_capture_gap(self):
+        a=self.app()
+        a.toggle=Mock()
+        a.copy=Mock()
+        a.cancel_phrase=Mock()
+        with patch("app.foreground",return_value=123),patch("app.read_badge") as read,patch("app.time.monotonic") as clock:
+            clock.return_value=10
+            read.return_value=d.MicSignal(1,254,0,False)
+            a.poll_mic(True)
+            read.return_value=d.MicSignal(1,0,6,False)
+            a.poll_mic(True)
+            a.toggle.assert_called_once_with("manual")
+            a.copy.assert_called_once_with()
+            a.cancel_phrase.assert_not_called()
+            a.toggle.reset_mock()
+            read.return_value=d.MicSignal(2,1,1,False)
+            a.poll_mic(True)
+            clock.return_value=11
+            read.return_value=d.MicSignal(2,2,5,False)
+            a.poll_mic(True)
+            a.toggle.assert_not_called()
+
+    def test_manual_microphone_waits_for_open_chooser_and_times_out_after_dismissal(self):
+        a=self.app()
+        a.active_draft=None
+        a.opening_chat=(123,1.2)
+        a.choosing_destination=True
+        with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=None),patch("app.time.monotonic") as clock:
+            for now in (1,1.3,1.6,1.9,2.2):
+                clock.return_value=now
+                a.watch_chat(True)
+                self.assertIsNotNone(a.opening_chat)
+            a.choosing_destination=False
+            clock.return_value=2.7
+            a.watch_chat(True)
+            self.assertIsNone(a.opening_chat)
+            a.session.start.assert_not_called()
 
     def test_only_paste_chord_and_guard_before_and_after_clipboard(self):
         clip=Mock(owned=11)
@@ -465,6 +567,7 @@ class DraftTests(unittest.TestCase):
                 state=[None]
                 down=[True]
                 def read(hwnd,decoder=None):
+                    if decoder is d.decode_mic: return None
                     return 12 if decoder is d.opening_key else state[0]
                 with patch("platform_win.key_state",side_effect=lambda vk:0x8000 if down[0] and vk==6 else 0),patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=read),patch("app.request_chat",return_value=True) as opening,patch("session.sd.RawInputStream"),patch("app.paste_text",return_value=True) as paste,patch("app.submit_draft",return_value=True) as enter:
                     a.tick()

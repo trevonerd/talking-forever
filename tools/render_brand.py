@@ -21,3 +21,4 @@ symbol.extend([shield, microphone])
 with Image.open(BytesIO(svg_to_bytes(svg_string=ET.tostring(symbol, encoding="unicode")))) as icon:
     icon.save(assets / "microphone.png")
     icon.save(assets / "microphone.ico", sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+    icon.convert("RGBA").save(root / "TalkingForever" / "Microphone.tga")

@@ -20,11 +20,12 @@ import threading
 import pystray
 from PIL import Image, ImageDraw, ImageTk
 from functools import lru_cache
-from platform_win import ACTIONS, VOICE_ACTIONS, ACTION_NAMES, Inputs, Foreground, Clipboard, user, kernel, key_state, get_style, set_style, get_parent, sequence
+from desktop_ui import MIC_DOT, MIC_DOT_OUTLINE, MicIndicator, build_window
+from platform_win import ACTIONS, VOICE_ACTIONS, ACTION_NAMES, Inputs, Foreground, Clipboard, kernel, key_state, sequence
 import settings
 from session import Session, microphones
 from speech import Engine, PROFILES
-from delivery import read_badge, append_text, paste_text, signature_after, missing_suffix, request_chat, opening_key, move_to_end, submit_draft
+from delivery import read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix, request_chat, opening_key, move_to_end, submit_draft
 from platform_win import foreground
 
 ROOT = Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().parent
@@ -46,7 +47,7 @@ def mic_image(color=None, size=32):
     artwork = microphone_art().copy()
     if color and color!=STATES["idle"][2]:
         draw = ImageDraw.Draw(artwork)
-        draw.ellipse((184, 184, 249, 249), fill=color,outline="#e0b774",width=5)
+        draw.ellipse(MIC_DOT,fill=color,outline=MIC_DOT_OUTLINE,width=5)
     return artwork.resize((size, size), Image.Resampling.LANCZOS)
 
 class App:
@@ -78,7 +79,9 @@ class App:
         self.exiting=False
         self.learn=None
         self.dialog=None
-        self.drag=None
+        self.mic_cursor=None
+        self.mic_bounds=None
+        self.choosing_destination=False
         self.clip_until=0
         self.hold_block=True
         self.info=""
@@ -89,24 +92,10 @@ class App:
         root.iconphoto(True, self.window_icon)
         root.resizable(False,False)
         root.protocol("WM_DELETE_WINDOW",root.withdraw)
-        from desktop_ui import build_window
         build_window(self)
         root.update_idletasks()
         self.clip=Clipboard(root.winfo_id())
-        self.overlay=tk.Toplevel(root)
-        self.overlay.withdraw()
-        self.overlay.overrideredirect(True)
-        self.overlay.attributes("-transparentcolor","#ff00ff")
-        self.overlay.attributes("-topmost",True)
-        self.badge=tk.Canvas(self.overlay,width=40,height=40,bg="#ff00ff",highlightthickness=0,cursor="hand2")
-        self.badge.pack()
-        self.badge.bind("<ButtonPress-1>",self.drag_start)
-        self.badge.bind("<B1-Motion>",self.drag_move)
-        self.badge.bind("<ButtonRelease-1>",self.drag_end)
-        self.badge.bind("<Button-3>",lambda e:self.copy())
-        self.badge.bind("<Button-2>",lambda e:self.cancel_phrase())
-        self.overlay_shown=False
-        self.place_badge()
+        self.mic_indicator=MicIndicator(root)
         menu=pystray.Menu(
             pystray.MenuItem(lambda item:self.t("Open","Apri"),lambda:self.events.put("show"),default=True),
             pystray.MenuItem(lambda item:self.t("Mute and discard","Silenzia e scarta"),lambda:self.events.put("mute")),
@@ -122,44 +111,46 @@ class App:
         return it if self.cfg["ui"]=="it" else en
 
     def refresh_language(self):
-        from desktop_ui import build_window
         self.info=self.queue_hint=""
         self.dashboard.destroy()
         build_window(self)
         self.last_view=None
         self.tray.update_menu()
-        self.render(self.was_game)
+        self.render()
 
     def flash(self,text):
         self.info,self.info_until=text,time.monotonic()+5
 
-    def place_badge(self):
-        w,h=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
-        x,y=self.cfg["position"] or (w-95,h//2)
-        self.overlay.geometry(f"40x40+{max(0,min(w-40,x))}+{max(0,min(h-40,y))}")
-
-    def drag_start(self,event):
-        self.drag=(event.x_root,event.y_root,self.overlay.winfo_x(),self.overlay.winfo_y(),False)
-
-    def drag_move(self,event):
-        if self.cfg["locked"] or not self.drag: return
-        x,y,oldx,oldy,moved=self.drag
-        dx,dy=event.x_root-x,event.y_root-y
-        if moved or abs(dx)+abs(dy)>6:
-            self.drag=(x,y,oldx,oldy,True)
-            self.cfg["position"]=[oldx+dx,oldy+dy]
-            self.place_badge()
-
-    def drag_end(self,event):
-        moved=self.drag and self.drag[4]
-        self.drag=None
-        if moved:
-            settings.save(self.cfg)
-        elif self.fg.check():
-            self.toggle("manual")
+    def poll_mic(self,game):
+        self.choosing_destination=False
+        self.mic_bounds=None
+        if not game:
+            self.mic_cursor=None
+            return
+        hwnd=foreground()
+        signal=read_badge(hwnd,decode_mic)
+        if not signal: return
+        if signal.bounds:
+            self.mic_bounds=(hwnd,signal.bounds)
+        self.choosing_destination=signal.choosing
+        now=time.monotonic()
+        previous=self.mic_cursor
+        self.mic_cursor=(hwnd,signal.epoch,signal.sequence,now)
+        if not previous or previous[:2]!=self.mic_cursor[:2] or now-previous[3]>.4: return
+        count=(signal.sequence-previous[2])%256
+        if not 1<=count<=4: return
+        clicks=[(signal.clicks >> (2*i))&3 for i in reversed(range(count))]
+        if not all(clicks): return
+        for click in clicks:
+            if foreground()!=hwnd: return
+            if click==1:
+                if self.opening_chat and not self.deferred_hwnd: self.end_chat()
+                else: self.toggle("manual")
+            elif click==2: self.copy()
+            else: self.cancel_phrase()
 
     def cancel_phrase(self):
-        if self.deferred_hwnd or self.hold_submit:
+        if self.deferred_hwnd or self.opening_chat or self.hold_submit:
             self.end_chat()
             self.flash(self.t("Phrase cancelled.","Frase annullata."))
             return
@@ -341,22 +332,26 @@ class App:
     def watch_chat(self,game):
         if self.opening_chat:
             hwnd,deadline=self.opening_chat
-            if not game or foreground()!=hwnd or time.monotonic()>=deadline:
+            now=time.monotonic()
+            if game and not self.deferred_hwnd and self.choosing_destination:
+                deadline=now+.4
+                self.opening_chat=(hwnd,deadline)
+            if not game or foreground()!=hwnd or now>=deadline:
                 self.end_chat()
                 if game:
                     self.flash(self.t("Open a WoW chat to dictate.","Apri la chat di WoW per dettare."))
             else:
                 draft=read_badge(hwnd)
                 if draft and draft.flags!=8:
-                    if not self.deferred_hwnd:
+                    if not self.deferred_hwnd and draft.flags & 16:
                         self.start_game(draft,"manual")
-                    elif draft.flags & 16 and draft.flags & 1 and draft.used==0:
+                    elif self.deferred_hwnd and draft.flags & 16 and draft.flags & 1 and draft.used==0:
                         self.opening_chat=self.deferred_hwnd=None
                         self.active_draft=draft
                         self.session.origin=draft
                         for i,(text,created,_) in enumerate(self.session.drafts):
                             self.session.drafts[i]=(text,created,draft)
-                    else:
+                    elif self.deferred_hwnd:
                         self.end_chat()
                         self.flash(self.t("The addon did not confirm the new chat. Check the destination and reload the addon.",
                                           "L’addon non ha confermato la nuova chat. Controlla la destinazione e ricarica l’addon."))
@@ -392,8 +387,9 @@ class App:
             self.source="desktop"
             self.session.start("test")
 
-    def render(self,game):
+    def render(self):
         state=self.session.state()
+        self.mic_indicator.update(self.mic_bounds,STATES[state][2] if state!="idle" else None)
         name=self.t(*STATES[state][:2])
         if state=="ready" and self.cfg["autofill"] and (
                 self.awaiting or any(origin for _,_,origin in self.session.drafts)):
@@ -412,7 +408,7 @@ class App:
         if state=="testing":
             detail=(self.t("Voice detected.","Voce rilevata.") if now<self.session.voice_until else
                     self.t("Speak into the microphone.","Parla nel microfono."))
-        if not detail and state=="idle" and self.cfg["overlay"]:
+        if not detail and state=="idle":
             detail=self.t("Click the microphone in WoW to dictate. Press Enter to send.",
                           "Clicca sul microfono in WoW per dettare. Premi Invio per inviare.")
         if self.session.trigger=="always" and state!="listening":
@@ -445,21 +441,6 @@ class App:
             color=STATES[state][2]
             self.tray.icon=mic_image(color)
             self.tray.title="Talking Forever · "+name+(f" · {n}" if n else "")
-            self.overlay_icon = ImageTk.PhotoImage(mic_image(color, 40), master=self.overlay)
-            self.badge.delete("all")
-            self.badge.create_image(20, 20, image=self.overlay_icon)
-        show=bool(game and self.cfg["overlay"])
-        if show!=self.overlay_shown:
-            self.overlay_shown=show
-            if show:
-                self.overlay.update_idletasks()
-                hwnd=get_parent(self.overlay.winfo_id()) or self.overlay.winfo_id()
-                set_style(hwnd,-20,get_style(hwnd,-20)|0x08000000|0x80)
-                # SW_SHOWNOACTIVATE avoids stealing the chat edit box's keyboard focus.
-                self.overlay.deiconify()
-                user.ShowWindow(C.c_void_p(hwnd),4)
-            else:
-                self.overlay.withdraw()
 
     def tick(self):
         try:
@@ -479,6 +460,7 @@ class App:
             if self.source=="desktop" and self.session.stream and self.fg.pid!=os.getpid():
                 self.suspend_capture()
             self.was_game=game
+            self.poll_mic(game and not self.dialog and not lost)
             self.watch_chat(game)
             if self.learn:
                 self.learn(pads)
@@ -518,11 +500,12 @@ class App:
             elif (new and game and self.cfg["autocopy"] and
                   (self.clip.owned is None or self.clip.owned!=sequence())):
                 self.copy()
-            self.render(game)
+            self.render()
         except Exception as exc:
             self.suspend_capture()
             self.session.error=str(exc)
-            self.render(False)
+            self.mic_bounds=None
+            self.render()
         if not self.exiting:
             self.root.after(30,self.tick)
 

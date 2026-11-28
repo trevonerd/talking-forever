@@ -1,5 +1,4 @@
--- This visible badge describes the currently focused native draft. Its changing
--- identifier stays local to this UI session and contains no recipient or text.
+-- The local draft receipt contains no recipient name or chat text.
 local _, TF = ...
 local current, lastKind, lastTarget, lastText, prepared, preparedText
 local uninterrupted = false
@@ -88,7 +87,7 @@ function TF.draftStatus()
     if preparedText ~= text then prepared, preparedText = nil,nil end
     if #text>255 then reset(); return end
     if not box:HasFocus() then
-        return serial,revision,#text,0,8,destination,fingerprint
+        return serial,revision,#text,0,8,destination,fingerprint,route
     end
     -- Ctrl+Space can leave a space in the focused chat. Its bytes still count
     -- toward the native limit and the companion's insertion confirmation.
@@ -107,29 +106,36 @@ function TF.draftStatus()
     if not blank and uninterrupted then flags = flags + 4 end
     if text ~= "" and not text:match("%s$") then flags = flags + 2 end
     if serial==openedRoute then flags=flags+16 end
-    return serial,revision,bytes,math.max(0,room),flags,destination,fingerprint
+    return serial,revision,bytes,math.max(0,room),flags,destination,fingerprint,route
 end
 
 function TF.markOpened()
     openedRoute=TF.draftStatus()
 end
 
-function TF.initVoiceDraft()
+function TF.focusPausedDraft()
+    if not current or not GetCurrentKeyBoardFocus or GetCurrentKeyBoardFocus() then return end
+    local _,_,_,_,flags=TF.draftStatus()
+    if flags==8 then ChatFrameUtil.ActivateChat(current) end
+end
+
+function TF.initVoiceDraft(mic, showDestination)
     local badge=CreateFrame("Frame",nil,UIParent)
     badge:SetFrameStrata("TOOLTIP")
     badge:Hide()
     local tiles={}
-    for i=1,144 do tiles[i]=badge:CreateTexture(nil,"OVERLAY") end
-    local caption=badge:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    caption:SetPoint("LEFT",badge,"RIGHT",5,0)
-    caption:SetText(TF.t("Voice draft","Bozza vocale"))
+    for i=1,68 do tiles[i]=badge:CreateTexture(nil,"OVERLAY"); tiles[i]:Hide() end
     local bindingOwner=CreateFrame("Frame",nil,UIParent)
     local openKey
-    local function checkBinding()
+    local function bindingValid()
+        if not openKey then return false end
+        local chord="CTRL-SHIFT-F"..openKey
+        return GetBindingAction(chord,true)=="TALKINGFOREVER_DRAFT" and GetBindingAction(chord,false)==""
+    end
+    local function checkBindings()
         if InCombatLockdown() or not SetOverrideBinding then return end
         if openKey then
-            local chord="CTRL-SHIFT-F"..openKey
-            if GetBindingAction(chord,true)=="TALKINGFOREVER_DRAFT" and GetBindingAction(chord,false)=="" then return end
+            if bindingValid() then return end
             ClearOverrideBindings(bindingOwner)
             openKey=nil
         end
@@ -144,32 +150,89 @@ function TF.initVoiceDraft()
     bindingOwner:RegisterEvent("PLAYER_ENTERING_WORLD")
     bindingOwner:RegisterEvent("PLAYER_REGEN_ENABLED")
     bindingOwner:RegisterEvent("UPDATE_BINDINGS")
-    bindingOwner:SetScript("OnEvent",function() C_Timer.After(0,checkBinding) end)
-    local previous, scale, lastRows
+    bindingOwner:SetScript("OnEvent",function() C_Timer.After(0,checkBindings) end)
+    local previous, scale, lastRows, micVisible, micBounds
+    local epoch=math.random(1,16777215)
+    local commands={204,91,math.floor(epoch/65536),math.floor(epoch/256)%256,epoch%256,0,0,0,0}
+    local function drawRows(values,offset)
+        for row,v in ipairs(values) do
+            for half=0,1 do
+                local nibble=half==0 and math.floor(v/16) or v%16
+                local r=(1+math.floor(nibble/4))*16/255
+                local g=(1+nibble%4)*16/255
+                tiles[(offset+row-1)*2+half+1]:SetColorTexture(r,g,24/255,1)
+            end
+        end
+    end
+    local function drawCommands()
+        local checksum=0
+        for i=1,8 do checksum=(checksum+i*commands[i])%251 end
+        commands[9]=checksum
+        drawRows(commands,18)
+    end
+    drawCommands()
+    function TF.micAction(action)
+        -- Keep the last four clicks in order across frames skipped by the companion.
+        commands[6]=(commands[6]+1)%256
+        commands[7]=(commands[7]*4+action)%256
+        drawCommands()
+    end
     local function update()
-        local id,rev,used,room,flags,dest,signature=TF.draftStatus()
-        local canOpen=not id and openKey and TF.db and TF.db.enabled and not InCombatLockdown()
-            and not ChatFrameUtil.GetActiveWindow() and GetCurrentKeyBoardFocus and not GetCurrentKeyBoardFocus()
-            and GetBindingAction("CTRL-SHIFT-F"..openKey,true)=="TALKINGFOREVER_DRAFT"
-        if not id and not canOpen then badge:Hide(); previous=nil; return end
+        local id,rev,used,room,flags,dest,signature,route=TF.draftStatus()
+        local activeChat=ChatFrameUtil.GetActiveWindow()
+        local canOpen=not id and TF.db and TF.db.enabled and not InCombatLockdown()
+            and not activeChat and GetCurrentKeyBoardFocus and not GetCurrentKeyBoardFocus()
+            and bindingValid()
+        local showMic=mic and mic:IsVisible()
+        if showMic and showDestination then showDestination(route, activeChat, flags==8) end
+        if not id and not canOpen and not showMic then badge:Hide(); return end
         local width=GetPhysicalScreenSize()
         if not width or width <= 0 then badge:Hide(); return end
         local px=UIParent:GetWidth()/width
         if px ~= scale then
             scale=px
             badge:ClearAllPoints()
-            badge:SetPoint("TOPLEFT",UIParent,"TOPLEFT",8*px,-8*px)
-            badge:SetSize(24*px,54*px)
+            badge:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",4*px,px)
+            badge:SetSize(102*px,6*px)
             for i,tile in ipairs(tiles) do
                 tile:ClearAllPoints()
-                tile:SetPoint("TOPLEFT",badge,"TOPLEFT",((i-1)%8)*3*px,-math.floor((i-1)/8)*3*px)
+                tile:SetPoint("TOPLEFT",badge,"TOPLEFT",math.floor((i-1)/2)*3*px,-((i-1)%2)*3*px)
                 tile:SetSize(3*px,3*px)
             end
         end
-        local values
+        if showMic~=micVisible then
+            for i=37,54 do tiles[i]:SetShown(showMic and true or false) end
+            micVisible=showMic
+        end
+        local bounds={0,0,0,0,0,0,0}
+        if showMic then
+            local left,top=mic:GetLeft(),mic:GetTop()
+            local parentLeft,parentTop=UIParent:GetLeft(),UIParent:GetTop()
+            if left and top and parentLeft and parentTop and px>0 then
+                local x=math.floor((left-parentLeft)/px+.5)
+                local y=math.floor((parentTop-top)/px+.5)
+                local size=math.floor(mic:GetWidth()/px+.5)
+                if x>=0 and x<65536 and y>=0 and y<65536 and size>0 and size<256 then
+                    bounds={215,math.floor(x/256),x%256,math.floor(y/256),y%256,size,0}
+                    for i=1,6 do bounds[7]=(bounds[7]+i*bounds[i])%251 end
+                end
+            end
+        end
+        local geometry=string.char(unpack(bounds))
+        if geometry~=micBounds then
+            micBounds=geometry
+            for i=55,68 do tiles[i]:SetShown(bounds[1]~=0) end
+            drawRows(bounds,27)
+        end
+        local choosing=TF.choosingDestination and TF.choosingDestination() and 1 or 0
+        if commands[8]~=choosing then
+            commands[8]=choosing
+            drawCommands()
+        end
+        local values={}
         if canOpen then
             values={213,58,openKey,255-openKey,147}
-        else
+        elseif id then
             values={165,math.floor(id/65536),math.floor(id/256)%256,id%256,rev,used,room,flags,0,90}
             for i=1,8 do values[9]=(values[9]+i*values[i])%251 end
             values[11],values[12],values[13]=math.floor(dest/65536),math.floor(dest/256)%256,dest%256
@@ -182,18 +245,10 @@ function TF.initVoiceDraft()
         if previous~=state then
             previous=state
             if lastRows~=#values then
-                for i,tile in ipairs(tiles) do tile:SetShown(i<=#values*8) end
+                for i=1,36 do tiles[i]:SetShown(i<=#values*2) end
                 lastRows=#values
             end
-            caption:SetShown(id~=nil)
-            if id then caption:SetText(flags==8 and TF.t("Dictation paused","Dettatura in pausa") or
-                (flags%2==1 and TF.t("Voice draft","Bozza vocale") or TF.t("Review draft","Controlla la bozza"))) end
-            for row,v in ipairs(values) do
-                for col=0,7 do
-                    local c=math.floor(v/2^(7-col))%2
-                    tiles[(row-1)*8+col+1]:SetColorTexture(c,c,c,1)
-                end
-            end
+            drawRows(values,0)
         end
         badge:Show()
     end
