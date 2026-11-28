@@ -13,9 +13,10 @@ import webrtcvad
 from acceleration import VULKAN
 
 PROFILES = {
-    "Fast": ("tiny", 32152673, "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"),
-    "Balanced": ("base", 59707625, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
-    "Quality": ("small", 190085487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+    "Fast": ("tiny-q5_1", 32152673, "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"),
+    "Balanced": ("base-q5_1", 59707625, "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
+    "Quality": ("small-q5_1", 190085487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
+    "Precision": ("large-v3-turbo-q5_0", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
 }
 REV = "5359861c739e955e79d9a303bcbc70fb988958b1"
 TRANSLATORS = {'it-en': {'repo': 'VoragoStudios/gct-opus-mt-tc-big-it-en-ct2',
@@ -124,10 +125,19 @@ class Engine:
 
     def prepare(self, cfg, progress):
         from pywhispercpp.model import Model
-        key = cfg["profile"], cfg["backend"]
+        pair = None
+        if cfg["target"]=="it":
+            pair="en-it"
+        elif cfg["target"]=="en" and cfg.get("language")=="it":
+            pair="it-en"
+        profile = cfg["profile"]
+        # Turbo transcribes. Use Small for Whisper's direct speech translation.
+        if profile=="Precision" and cfg["target"]=="en" and pair is None:
+            profile="Quality"
+        key = profile, cfg["backend"]
         if key != self.key:
             short, size, sha = PROFILES[key[0]]
-            name = "ggml-" + short + "-q5_1.bin"
+            name = f"ggml-{short}.bin"
             url = f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{REV}/{name}"
             path = acquire(name, size, sha, url, self.shipped, self.cache, progress)
             gpu = cfg["backend"] == "Auto" and VULKAN is not None
@@ -143,11 +153,6 @@ class Engine:
                     raise
                 self.model = load(False)
             self.key = key
-        pair = None
-        if cfg["target"]=="it":
-            pair="en-it"
-        elif cfg["target"]=="en" and cfg.get("language")=="it":
-            pair="it-en"
         if pair!=self.mt_pair:
             self.mt = self.mt_pair = None
         if pair and self.mt is None:
@@ -192,16 +197,31 @@ class Engine:
         if cancelled() or not text:
             return ""
         if self.mt_pair:
-            translator, source, target = self.mt
+            text = self.translate(text)
+        return literal(text)
+
+    def translate(self, text):
+        translator, source, target = self.mt
+        if self.mt_pair == "en-it":
             # In group-chat phrases, "party" has the WoW group sense.
-            source_text = re.sub(r"\bparty(?=\s+(?:is ready|leader|member|chat)\b)", "group",
-                                 text, flags=re.IGNORECASE) if to_it else text
-            tokens = source.encode(source_text, out_type=str) + ["</s>"]
-            limit = min(300, 12 + 3 * len(tokens))
-            result = translator.translate_batch([tokens], beam_size=4,
-                            max_decoding_length=limit, no_repeat_ngram_size=3)[0]
+            text = re.sub(r"\bparty(?=\s+(?:is ready|leader|member|chat)\b)", "group", text, flags=re.IGNORECASE)
+            text = re.sub(r"\b(?:I am|I['’]m) out of mana\b", "I have no mana left", text, flags=re.IGNORECASE)
+        elif self.mt_pair == "it-en":
+            text = re.sub(r"\b(fare da (tank|healer|dps)) se vi manca(?=[.!?]|$)",
+                          r"\1 se vi serve un \2", text, flags=re.IGNORECASE)
+        # OPUS-MT can stop at the first sentence when a recording contains several.
+        sentences = re.split(r"(?<=[!?])\s+|(?<=\.)(?<!\b\w\.)\s+", text.strip())
+        inputs = [source.encode(sentence, out_type=str) + ["</s>"] for sentence in sentences]
+        limits = [min(300, 12 + 3 * len(tokens)) for tokens in inputs]
+        results = translator.translate_batch(inputs, beam_size=4,
+                                              max_decoding_length=max(limits), no_repeat_ngram_size=3)
+        translated = []
+        for tokens, limit, result in zip(inputs, limits, results, strict=True):
             words = result.hypotheses[0]
             if len(words) >= limit or len(words) > 3 * len(tokens) + 6:
                 raise ValueError("Translation too long / Traduzione troppo lunga")
-            text = target.decode(words)
-        return literal(text)
+            sentence = target.decode(words).strip()
+            if not sentence:
+                raise ValueError("Incomplete translation / Traduzione incompleta")
+            translated.append(sentence)
+        return " ".join(translated)

@@ -162,6 +162,16 @@ def run(model_dir, fixture_dir, report):
                                  segments=len(clips),prepare_s=round(load,3),
                                  elapsed_s=round(elapsed,3),cpu_s=round(time.process_time()-cpu,3)))
         out["readings"]=readings
+        complete = []
+        for lang,target,phrase,expected in (
+            ("it","en","Mi dai una mano? Ho finito il mana.",("hand","out of mana")),
+            ("en","it","Can you help me? I am out of mana.",("aiut","più mana")),
+        ):
+            engine.prepare({**settings.DEFAULT,"language":lang,"target":target},lambda *_:None)
+            translated = engine.translate(phrase)
+            assert all(term in translated.casefold() for term in expected), translated
+            complete.append(translated)
+        out["multi_sentence_translations"]=complete
         out["early_release_italian"]=check_early_release(engine,model_dir,fixture_dir)
         class Memory(c.Structure):
             _fields_=[("cb",w.DWORD),("faults",w.DWORD)]+[(n,c.c_size_t) for n in (

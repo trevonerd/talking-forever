@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"companion"))
 import platform_win as win
 import settings
-from speech import Segmenter, literal, pieces, acquire
+from speech import Engine, Segmenter, literal, pieces, acquire
 from session import Session
 from app import App
 
@@ -48,6 +48,16 @@ class Recognition(unittest.TestCase):
             (path/"m").write_bytes(b"yes")
             with patch("urllib.request.urlopen",side_effect=AssertionError):
                 self.assertEqual(acquire("m",3,hashlib.sha256(b"yes").hexdigest(),"",path,path,None),path/"m")
+
+    def test_precision_keeps_direct_whisper_translation_supported(self):
+        engine=Engine(ROOT,ROOT)
+        with patch("speech.acquire",return_value=Path("model")) as acquire_model,patch("pywhispercpp.model.Model"):
+            cfg={**settings.DEFAULT,"profile":"Precision","language":"fr","target":"en"}
+            engine.prepare(cfg,Mock())
+            self.assertEqual(acquire_model.call_args.args[0],"ggml-small-q5_1.bin")
+            self.assertIsNone(engine.mt_pair)
+            engine.prepare({**cfg,"target":"off"},Mock())
+            self.assertEqual(acquire_model.call_args.args[0],"ggml-large-v3-turbo-q5_0.bin")
 
 class Controls(unittest.TestCase):
     def test_invalid_or_overlapping_bindings(self):

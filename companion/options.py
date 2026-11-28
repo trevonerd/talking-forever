@@ -43,7 +43,8 @@ class Options:
                     "en":self.t("English","Inglese"),"it":self.t("Italian (from English)","Italiano (dall’inglese)")})
         self.select(general,"profile","Recognition model","Modello vocale",{
             "Fast":self.t("Fast · 32 MB","Rapido · 32 MB"),"Balanced":self.t("Balanced · 60 MB","Bilanciato · 60 MB"),
-            "Quality":self.t("Quality · 190 MB","Qualità · 190 MB")})
+            "Quality":self.t("Quality · 190 MB","Qualità · 190 MB"),
+            "Precision":self.t("Precision · 574 MB","Precisione · 574 MB")})
         self.section(general,"In WoW","In WoW")
         self.select(general,"mode","Microphone click","Clic sul microfono",
                     {"PTT":self.t("Record one phrase","Registra una frase"),"Always":self.t("Continuous listening","Ascolto continuo")})

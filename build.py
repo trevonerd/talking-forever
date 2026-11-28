@@ -35,7 +35,7 @@ e=Engine(seed,models)
 for profile,lang,target in (("Balanced","en","it"),("Quality","it","en")):
     e.prepare({"profile":profile,"backend":"CPU","language":lang,"target":target},lambda *args:None)
 from speech import PROFILES,TRANSLATORS
-for name in ["ggml-"+PROFILES[p][0]+"-q5_1.bin" for p in ("Balanced","Quality")]+[
+for name in [f"ggml-{PROFILES[p][0]}.bin" for p in ("Balanced","Quality")]+[
         "big-"+pair+"/"+f for pair,spec in TRANSLATORS.items() for f in spec["files"]]:
     if not (models/name).exists():
         (models/name).parent.mkdir(parents=True,exist_ok=True)
