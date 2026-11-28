@@ -101,6 +101,16 @@ def opening_key(hwnd,pixels):
     if len(rows)==5 and 7<=rows[2]<=12 and rows==[213,58,rows[2],255-rows[2],147]:
         return rows[2]
 
+def repeat_key(hwnd,pixels):
+    rows=badge_rows(pixels)[:7]
+    if len(rows)==7 and opening_key(hwnd,pixels) and 7<=rows[5]<=12 and rows[5]!=rows[2] and rows[6]==255-rows[5]:
+        return rows[5]
+
+def companion_key(hwnd,pixels):
+    rows=badge_rows(pixels)[:5]
+    if len(rows)==5 and 1<=rows[2]<=6 and rows==[214,59,rows[2],255-rows[2],148]:
+        return rows[2]
+
 class MicSignal(NamedTuple):
     epoch: int
     sequence: int
@@ -244,7 +254,7 @@ def move_to_end(draft):
     return count==2
 
 def submit_draft(draft):
-    """Press Enter once for the exact draft acknowledged after a hold-to-talk paste."""
+    """Press Enter once for the exact draft acknowledged after a paste."""
     vk=0x0D
     if (not draft.used or draft.fingerprint is None or not draft.flags & 4
             or any(key_state(k)&0x8000 for k in (1,2,vk,16,17,18,27,91,92))
@@ -254,16 +264,23 @@ def submit_draft(draft):
     if count==1: send_input(1,(Input*1)(key_event(vk,True)),C.sizeof(Input))
     return count>0
 
-def request_chat(hwnd):
+def request_chat(hwnd,*,repeat=False):
     """Invoke the native draft binding advertised by the addon."""
-    number=read_badge(hwnd,opening_key)
+    return request_binding(hwnd,repeat_key if repeat else opening_key)
+
+def confirm_companion(hwnd):
+    return request_binding(hwnd,companion_key)
+
+def request_binding(hwnd,decoder):
+    number=read_badge(hwnd,decoder)
     if not number: return False
     vk=0x6F+number
-    if any(key_state(k)&0x8000 for k in (1,2,18,91,92,vk)): return False
-    down=[k for k in (17,16) if not key_state(k)&0x8000]+[vk]
+    blocked=(1,2,16,17,18,91,92,vk)
+    if any(key_state(k)&0x8000 for k in blocked): return False
+    down=[17,16,vk]
     count=2*len(down)
     events=(Input*count)(*[key_event(k) for k in down],*[key_event(k,True) for k in reversed(down)])
-    if read_badge(hwnd,opening_key)!=number or foreground()!=hwnd: return False
+    if read_badge(hwnd,decoder)!=number or foreground()!=hwnd: return False
     sent=send_input(count,events,C.sizeof(Input))
     if 0<sent<count:
         held=down[:min(sent,count-sent)]

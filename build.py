@@ -12,8 +12,9 @@ dist = Path(sys.argv[2]).resolve()
 sys.path.insert(0,str(project/"companion"))
 from speech import Engine
 from gamepads import library_path
+version_file=project/"companion"/"windows_version.txt"
 args = [sys.executable,"-m","PyInstaller","--noconfirm","--windowed","--onedir","--noupx",
-    "--version-file",str(project/"companion"/"windows_version.txt"),
+    "--version-file",str(version_file),"--add-data",str(version_file)+";.",
     "--name","TalkingForever","--distpath",str(dist),"--workpath",str(build/"obj"),
     "--specpath",str(build),"--additional-hooks-dir",str(project/"hooks"),
     "--hidden-import","pystray._win32","--collect-binaries","ctranslate2",

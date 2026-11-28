@@ -1,16 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
+- A built-in WoW glossary gives Whisper common place names, character names and game terms automatically.
+- Choose from 100 translation targets. A single optional local model covers other pairs, while the dedicated Italian ↔ English paths remain included.
+- First-login chat instructions point to the Windows companion. The in-game microphones appear after WoW detects the running companion, and **`/tf setup`** shows the download address again.
 - The floating microphone uses the WoW action bar frame, shows the draft destination and restores focus to a paused draft on left-click. The draft signal is tucked along the bottom edge.
 - Italian and English translation process each sentence in a spoken phrase. The optional Precision profile adds Whisper Large v3 Turbo for transcription and the dedicated translation paths.
 - The addon owns the floating microphone, its saved position, and the automatic chat destination menu. Right-click either microphone to set the destination for the next draft.
-- Hold-to-talk opens chat on press and fills the draft after release. Automatic sending after the confirmed paste is an opt-in setting.
-- Continuous listening has its own opt-in automatic send when stopped with the microphone or shortcut.
-- Returning to the same open chat resumes delivery. Closing the draft discards pending phrases.
-- Hands-free dictation can open chat after transcription or translation.
-- The microphone test detects speech without transcribing it or adding it to the queue.
-- The dashboard is more compact, and the interface language is set under Settings.
+- Hold-to-talk processes the recording on release, then opens and fills the draft. Automatic sending is optional.
+- Continuous listening sends a separate message per phrase when automatic sending is on, or appends to the same draft for manual sending.
+- The microphone test shows detected voice, the transcript and any selected translation. Ending the test restores the compact dashboard.
+- The dashboard footer shows the companion version, and the interface language is set under Settings.
 - The addon microphone sits just outside the minimap rim.
 
 ## 0.4.3

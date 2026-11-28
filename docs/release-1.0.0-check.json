@@ -1,0 +1,136 @@
+{
+  "settings_tabs": 3,
+  "ptt_auto_send_default_off": true,
+  "continuous_auto_send_default_off": true,
+  "companion_version": "1.0.0",
+  "microphone_test": {
+    "source": "it",
+    "original": "Ci vediamo davanti alla porta del castello.",
+    "translation": "I'll meet you in front of the castle door.",
+    "game_drafts": 0,
+    "compact_after_stop": true
+  },
+  "live_language_switch": true,
+  "tray_started_idle": true,
+  "sdl_initialized": true,
+  "connected_pads": 0,
+  "input_endpoints": 54,
+  "vulkan_device_available": true,
+  "readings": [
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.1,
+      "elapsed_s": 1.093,
+      "cpu_s": 4.344
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "off",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto. Ci vediamo davanti alla porta del castello.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 1.052,
+      "cpu_s": 4.156
+    },
+    {
+      "fixture": "en-US",
+      "language": "auto",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 2.017,
+      "cpu_s": 7.938
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "en",
+      "backend": "CPU",
+      "text": "The group is ready. I'll meet you in front of the castle door.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.383,
+      "elapsed_s": 1.179,
+      "cpu_s": 5.547
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "it",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto. Ci vediamo all'ingresso del dungeon.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.443,
+      "elapsed_s": 1.154,
+      "cpu_s": 5.516
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.208,
+      "elapsed_s": 0.066,
+      "cpu_s": 0.047
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 0.032,
+      "cpu_s": 0.047
+    }
+  ],
+  "wow_glossary": {
+    "en": "Orgrimmar.",
+    "it": "Ci vediamo a Orgrimmar davanti alla banca."
+  },
+  "multi_sentence_translations": [
+    "Can you give me a hand? I'm out of mana.",
+    "Puoi aiutarmi? Non ho più mana."
+  ],
+  "multilingual_fixture_results": [
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "es",
+      "text": "El grupo está listo. Nos vemos en la puerta del castillo."
+    },
+    {
+      "fixture": "it-IT",
+      "language": "auto",
+      "target": "fr",
+      "text": "Le groupe est prêt. On se voit devant la porte du château."
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "de",
+      "text": "Die Party ist bereit. Treffen Sie uns am Eingang des Dungeons."
+    }
+  ],
+  "early_release_italian": "Il gruppo è pronto. Ci vediamo davanti alla porta del castello.",
+  "peak_working_set_MiB": 3152.1,
+  "ok": true
+}

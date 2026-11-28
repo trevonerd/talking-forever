@@ -1,6 +1,7 @@
 import hashlib
 import io
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"companion"))
 import platform_win as win
 import settings
-from speech import Engine, Segmenter, literal, pieces, acquire
+from speech import Engine, Segmenter, literal, acquire, translation_model
 from session import Session
 from app import App
 
@@ -27,12 +28,8 @@ class Recognition(unittest.TestCase):
         self.assertEqual(s.finish(),b"")
         self.assertLessEqual(len(s.pre),8)
 
-    def test_literal_chunks(self):
+    def test_literal_removes_controls_and_chat_markup(self):
         self.assertEqual(literal(" \u200b/run\r\nfoo |H"),"／run foo ¦H")
-        data=literal("è"*175+" /run a"+"界"*130)
-        chunks=pieces(data)
-        self.assertTrue(all(len(x.encode())<=240 and not x.startswith("/") for x in chunks))
-        self.assertGreater(len(chunks),2)
 
     def test_corrupt_download_never_promoted(self):
         with tempfile.TemporaryDirectory() as d:
@@ -59,9 +56,59 @@ class Recognition(unittest.TestCase):
             engine.prepare({**cfg,"target":"off"},Mock())
             self.assertEqual(acquire_model.call_args.args[0],"ggml-large-v3-turbo-q5_0.bin")
 
+    def test_multilingual_translation_uses_detected_source_and_requested_target(self):
+        engine=Engine(ROOT,ROOT)
+        engine.mt_pair="m2m100"
+        engine.model=Mock()
+        engine.model.auto_detect_language.return_value=(("ja",.9),{})
+        engine.model.transcribe.return_value=[Mock(text="準備できた。入口で会おう。",probability=.9)]
+        translator=Mock()
+        translator.translate_batch.return_value=[Mock(hypotheses=[["__fr__","Prêts."]]),Mock(hypotheses=[["__fr__","À l’entrée."]])]
+        tokenizer=Mock()
+        tokenizer.encode.side_effect=lambda sentence,**_: [sentence]
+        tokenizer.decode.side_effect=lambda words: "".join(words)
+        engine.mt=(translator,tokenizer,tokenizer)
+        cfg={**settings.DEFAULT,"target":"fr"}
+        self.assertEqual(engine.recognize(bytes(1600),cfg,lambda:False),"Prêts. À l’entrée.")
+        self.assertEqual(engine.model.transcribe.call_args.kwargs["language"],"ja")
+        self.assertFalse(engine.model.transcribe.call_args.kwargs["translate"])
+        self.assertIn("Orgrimmar",engine.model.transcribe.call_args.kwargs["initial_prompt"])
+        self.assertEqual(translator.translate_batch.call_args.args[0],[["__ja__","準備できた。","</s>"],["__ja__","入口で会おう。","</s>"]])
+        self.assertEqual(translator.translate_batch.call_args.kwargs["target_prefix"],[["__fr__"],["__fr__"]])
+        translator.translate_batch.reset_mock()
+        self.assertEqual(engine.recognize(bytes(1600),{**cfg,"target":"ja"},lambda:False),"準備できた。入口で会おう。")
+        translator.translate_batch.assert_not_called()
+
+    def test_translation_routes_preserve_dedicated_models_and_validate_languages(self):
+        self.assertEqual(translation_model("en","it"),"en-it")
+        self.assertEqual(translation_model("it","en"),"it-en")
+        self.assertEqual(translation_model("auto","it"),"m2m100")
+        self.assertEqual(translation_model("es","de"),"m2m100")
+        self.assertIsNone(translation_model("jw","jv"))
+        with self.assertRaisesRegex(ValueError,"Translation from HAW is unavailable"):
+            translation_model("haw","es")
+        with tempfile.TemporaryDirectory() as directory,patch.object(settings,"HOME",Path(directory)):
+            settings.save({**settings.DEFAULT,"language":"es","target":"de"})
+            saved,repaired=settings.load()
+            self.assertEqual((saved["language"],saved["target"],repaired),("es","de",False))
+
+    def test_english_speech_translation_preview_shows_source_before_translation(self):
+        engine=Engine(ROOT,ROOT)
+        engine.model=Mock()
+        engine.model.auto_detect_language.return_value=(("fr",.9),{})
+        steps=[]
+        def decode(_audio,**kwargs):
+            steps.append(kwargs["translate"])
+            return [Mock(text="Hello." if kwargs["translate"] else "Bonjour.",probability=.9)]
+        engine.model.transcribe.side_effect=decode
+        result=engine.recognize(bytes(1600),{**settings.DEFAULT,"target":"en"},lambda:False,
+                                preview=lambda language,text:steps.append((language,text)))
+        self.assertEqual(steps,[False,("fr","Bonjour."),True])
+        self.assertEqual(result,"Hello.")
+
 class Controls(unittest.TestCase):
     def test_invalid_or_overlapping_bindings(self):
-        for values in ({"pad_ptt":"LB+RB","pad_cancel":"LB"},{"key_copy":"Mouse4"},
+        for values in ({"pad_ptt":"LB+RB","pad_cancel":"LB"},{"key_cancel":"Mouse4"},
                        {"key_ptt":"Alt"},{"key_ptt":"F99"},{"pad_ptt":"B0"},{"pause_ms":2}):
             with self.assertRaises(ValueError): settings.validate(dict(settings.DEFAULT,**values))
 
@@ -180,7 +227,7 @@ class SessionTests(unittest.TestCase):
     def result(self,data,tag=None):
         job=object()
         self.s.jobs.add(job)
-        result=("result",self.s.epoch if tag is None else tag,(job,data,None))
+        result=("result",self.s.epoch if tag is None else tag,(job,data))
         self.s.events.put(result)
         self.s.update()
         return result
@@ -221,8 +268,6 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(submit.call_count,1)
 
     def test_continuous_mode_splits_at_two_pauses(self):
-        self.s.read_draft=Mock(side_effect=["first","second"])
-        self.s.live_chat_only=lambda:True
         self.s.cfg["pause_ms"]=450
         voice=(np.ones(480,dtype="<i2")*3500).tobytes()
         quiet=bytes(960)
@@ -230,12 +275,9 @@ class SessionTests(unittest.TestCase):
             self.s.start("always")
             self.s.seg.vad=Mock()
             self.s.seg.vad.is_speech.side_effect=lambda frame,hz:frame==voice
-            captured=[]
-            submit.side_effect=lambda pcm:captured.append((self.s.origin,pcm))
             for _ in range(2):
                 for frame in [voice]*9+[quiet]*15: self.s.audio.put(frame)
                 self.s.update()
-            self.assertEqual([route for route,pcm in captured],["first","second"])
             self.assertEqual(submit.call_count,2)
             self.assertEqual(self.s.trigger,"always")
 
@@ -253,7 +295,7 @@ class SessionTests(unittest.TestCase):
             for frame in [voice]*8+[quiet]*10: self.s.audio.put(frame)
             self.s.update()
             submit.assert_not_called()
-            self.assertEqual(self.s.drafts[0][0],"frase precedente")
+            self.assertEqual(self.s.drafts[0],"frase precedente")
             self.assertEqual(self.s.trigger,"always")
             for frame in [voice]*8+[quiet]*10: self.s.audio.put(frame)
             self.s.update()
@@ -283,26 +325,44 @@ class SessionTests(unittest.TestCase):
             stream.return_value.close.assert_called_once()
             self.assertIsNone(self.s.trigger)
 
-    def test_desktop_test_detects_voice_without_submitting_or_queueing_it(self):
+    def test_desktop_test_previews_speech_and_translation_without_a_game_draft(self):
         app=App.__new__(App)
         app.session=self.s
-        app.active_draft=app.opening_chat=app.deferred_hwnd=None
-        self.s.ready=False
-        self.s.read_draft=Mock(side_effect=AssertionError("test read game input"))
-        with patch("session.sd.RawInputStream") as stream,patch.object(self.s,"submit",side_effect=AssertionError("test submitted audio")):
+        app.clip=Mock()
+        self.s.cfg.update(language="it",target="en",pause_ms=300,ptt_auto_send=True,continuous_auto_send=True)
+        transcript_ready,finish=threading.Event(),threading.Event()
+        self.addCleanup(finish.set)
+        def recognize(_pcm,_cfg,_cancelled,*,preview):
+            preview("it","Ci vediamo a Orgrimmar.")
+            transcript_ready.set()
+            if not finish.wait(2): raise TimeoutError()
+            return "See you in Orgrimmar."
+        self.s.engine.recognize.side_effect=recognize
+        voice=(np.ones(480,dtype="<i2")*3500).tobytes()
+        with patch("session.sd.RawInputStream") as stream:
             app.manual_toggle()
             self.assertEqual(self.s.state(),"testing")
-            self.s.seg.has_voice=Mock(return_value=True)
+            self.s.seg.has_voice=lambda frame:frame==voice
             callback=stream.call_args.kwargs["callback"]
-            for _ in range(4):
-                callback(bytes(960),480,None,Mock(input_overflow=False))
+            for frame in [voice]*8+[bytes(960)]*10:
+                callback(frame,480,None,Mock(input_overflow=False))
             self.assertFalse(self.s.update())
-            self.assertGreater(self.s.voice_until,self.s.clock())
-            app.manual_toggle()
-            self.assertIsNone(self.s.stream)
+            self.assertTrue(self.s.test_heard)
+            self.assertTrue(transcript_ready.wait(2))
+            self.assertFalse(self.s.update())
+            self.assertEqual(self.s.test_preview[:3],("it","Ci vediamo a Orgrimmar.",None))
+            finish.set()
+            self.s.pool.submit(lambda:None).result(timeout=2)
+            self.assertFalse(self.s.update())
+            self.assertEqual(self.s.test_preview[:3],("it","Ci vediamo a Orgrimmar.","See you in Orgrimmar."))
             self.assertFalse(self.s.drafts)
             self.assertEqual(self.s.pending,0)
-            self.s.engine.recognize.assert_not_called()
+            self.s.engine.recognize.assert_called_once()
+            app.manual_toggle()
+            stream.return_value.close.assert_called_once()
+            self.assertIsNone(app.source)
+            self.assertIsNone(self.s.stream)
+            self.assertIsNone(self.s.test_preview)
 
 class AddonTests(unittest.TestCase):
     def setUp(self):
@@ -342,6 +402,15 @@ class AddonTests(unittest.TestCase):
             l.globals().locale=locale
             l.execute("""
               ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
+              messages={}; timers={}; overrides={}
+              DEFAULT_CHAT_FRAME={AddMessage=function(_,text) table.insert(messages,text) end}
+              C_Timer={After=function(delay,callback) timers[delay]=callback end}
+              C_AddOns={GetAddOnMetadata=function(name,field)
+                  assert(name=='TalkingForever' and field=='Version'); return '0.5.0' end}
+              function GetCurrentKeyBoardFocus() return keyboardFocus end
+              function GetBindingAction(key,override) return (override and overrides[key]) or '' end
+              function SetOverrideBinding(_,_,key,action) overrides[key]=action end
+              function ClearOverrideBindings() overrides={} end
               local mapSize=160
               function Minimap:GetWidth() return mapSize end
               Minimap.GetHeight=Minimap.GetWidth
@@ -404,7 +473,11 @@ class AddonTests(unittest.TestCase):
                 function f:SetPoint(...) self.point={...} end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
                 function f:Update() dropdownUpdated=true end
-                function f:RegisterEvent(e) self.events[e]=true; if e=='ADDON_LOADED' then loader=self end end
+                function f:RegisterEvent(e)
+                    self.events[e]=true
+                    if e=='ADDON_LOADED' then loader=self end
+                    if e=='UPDATE_BINDINGS' then bindingOwner=self end
+                end
                 function f:SetEnabled(v) self.enabled=v end
                 function f:CreateTexture() return CreateFrame('Texture') end
                 f.GetHighlightTexture=f.CreateTexture
@@ -451,17 +524,31 @@ class AddonTests(unittest.TestCase):
                 RegisterAddOnCategory=function(c) registered=true end,
                 OpenToCategory=function(n) assert(n==31); opened=true end}
               EventRegistry={RegisterCallback=function(self,ev,cb,owner) assert(owner~=nil) end}
-              InCombatLockdown=function() return false end
+              InCombatLockdown=function() return inCombat end
               ChatFrameUtil={GetActiveWindow=function() return nil end}
               """)
             for file in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
                 l.eval("assert(loadstring(...))",(ROOT/"TalkingForever"/file).read_text("utf8"))("TalkingForever",l.globals().ns)
             l.execute("""
               local initVoiceDraft=ns.initVoiceDraft
-              ns.initVoiceDraft=function(mic,refresh) showDestination=refresh; initVoiceDraft(mic,refresh) end
+              ns.initVoiceDraft=function(mic,refresh,ready) showDestination=refresh; initVoiceDraft(mic,refresh,ready) end
               loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
               assert(registered and TalkingForeverDB.enabled and channelText.text==ns.t('Choose channel','Scegli canale'))
               assert(channelTag.point[1]=='BOTTOM' and channelTag.point[2]==mic and channelTag.point[3]=='TOP')
+              assert(not mic.shown and not map.shown)
+              loader.scripts.OnEvent(loader,'PLAYER_LOGIN')
+              inCombat=true; timers[5](); assert(#messages==0)
+              inCombat=false; timers[30](); assert(#messages==1 and messages[1]:find('Welcome to Talking Forever!',1,true))
+              assert(messages[1]:find('https://github.com/trevonerd/talking-forever',1,true))
+              timers[600](); assert(#messages==2 and messages[2]:find('Ready to dictate?',1,true))
+              bindingOwner.scripts.OnEvent(); timers[0]()
+              keyboardFocus=true; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
+              keyboardFocus=nil; TalkingForeverDB.hideMap=locale=='itIT'
+              TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
+              assert(#messages==3 and messages[3]:find('v0.5.0',1,true))
+              TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3)
+              SlashCmdList.TALKINGFOREVER('setup'); assert(messages[4]:find('Releases',1,true))
+              TalkingForeverDB.hideMap=nil
               map.scripts.OnClick(map,'RightButton')
               assert(not opened and contextOwner==map and context.choices.ASK.checked('ASK'))
               assert(contextTitle==ns.t('Automatic chat destination','Destinazione automatica'))
@@ -485,7 +572,7 @@ class AddonTests(unittest.TestCase):
               ns.micAction=function(action) clicked=action end
               mic.scripts.OnClick(mic,'RightButton')
               assert(contextOwner==mic and context.choices.PARTY.checked('PARTY') and not clicked)
-              shift=true; mic.scripts.OnClick(mic,'RightButton'); assert(clicked==2)
+              shift=true; mic.scripts.OnClick(mic,'RightButton'); assert(not clicked)
               shift=false; mic.scripts.OnClick(mic,'MiddleButton'); assert(clicked==3)
               mic.scripts.OnClick(mic,'LeftButton'); assert(clicked==1)
               clicked=nil
@@ -598,7 +685,7 @@ class AddonTests(unittest.TestCase):
         """)
 
     def test_focused_whisper(self):
-        self.lua.execute("box.focus=true; box.k='WHISPER'; box.to='Alba'; box.value='Existing'; TalkingForever_OpenDraft(); assert(box.caret==8 and box.k=='WHISPER' and box.to=='Alba' and box.value=='Existing')")
+        self.lua.execute("ns.companionReady=true; box.focus=true; box.k='WHISPER'; box.to='Alba'; box.value='Existing'; TalkingForever_OpenDraft(); assert(box.caret==8 and box.k=='WHISPER' and box.to=='Alba' and box.value=='Existing')")
 
     def test_visible_draft_keeps_identity_until_hidden_and_end_prepares_append(self):
         self.lua.execute("""
@@ -618,23 +705,17 @@ class AddonTests(unittest.TestCase):
           _,_,_,_,flags=ns.draftStatus(); assert(flags==17)
         """)
 
-    def test_record_one_phrase_finishes_on_silence(self):
-        session=Session(settings.DEFAULT.copy(),Mock())
-        self.addCleanup(session.close)
-        session.pool.submit(lambda:None).result(2)
-        session.update()
-        with patch("session.sd.RawInputStream") as stream,patch.object(session,"submit") as submit:
-            session.start("phrase")
-            session.seg.feed=Mock(side_effect=[None,b"phrase"])
-            session.audio.put(bytes(960))
-            session.audio.put(bytes(960))
-            session.update()
-            submit.assert_called_once_with(b"phrase")
-            self.assertIsNone(session.stream)
-            stream.return_value.close.assert_called_once()
-
     def test_last_private_and_custom_channel(self):
         self.lua.execute("box.k='WHISPER'; box.to='Alba';ns.remember(box); box.to=nil;box.k='SAY';ns.prepare({kind='LAST'});assert(box.to=='Alba' and box.k=='WHISPER');box.focus=false;ns.prepare({kind='CHANNEL',target='Trade'});assert(box.ch=='Trade' and box.k=='CHANNEL')")
+
+    def test_repeat_draft_uses_the_previous_recipient_with_ask_selected(self):
+        self.lua.execute("""
+            ns.companionReady=true; ns.db.destination='ASK'
+            box.k='WHISPER'; box.to='Alba'; ns.remember(box)
+            box.to=nil; box.k='SAY'; box.focus=false
+            TalkingForever_RepeatDraft()
+            assert(box.focus and box.k=='WHISPER' and box.to=='Alba' and not asked)
+        """)
 
     def test_unknown_context_or_unavailable_party(self):
         self.lua.execute("ns.prepare({kind='LAST'});assert(asked and not box.focus);asked=false;ns.prepare({kind='PARTY'});assert(asked and not box.focus);asked=false;ns.prepare({kind='CHANNEL',target='Missing'});assert(asked and not box.focus)")
@@ -652,6 +733,8 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(bindings,{
             "TALKINGFOREVER_DRAFT":"TalkingForever_OpenDraft()",
             "TALKINGFOREVER_SETTINGS":"TalkingForever_Settings()",
+            "TALKINGFOREVER_COMPANION":"TalkingForever_ConfirmCompanion()",
+            "TALKINGFOREVER_REPEAT":"TalkingForever_RepeatDraft()",
         })
 
 if __name__=="__main__":

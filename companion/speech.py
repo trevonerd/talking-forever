@@ -18,7 +18,27 @@ PROFILES = {
     "Quality": ("small-q5_1", 190085487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"),
     "Precision": ("large-v3-turbo-q5_0", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
 }
+WOW_VOCABULARY = (
+    "Orgrimmar, Dalaran, Darnassus, Azeroth, Thrall, Sylvanas. "
+    "LFG, DPS, PvP, PvE, tank, healer, aggro, cooldown, mana, raid."
+)
 REV = "5359861c739e955e79d9a303bcbc70fb988958b1"
+TRANSLATION_LANGUAGES = frozenset((
+    "af am ar ast az ba be bg bn br bs ca ceb cs cy da de el en es et fa ff fi fr fy ga gd gl gu ha he hi hr ht hu hy "
+    "id ig ilo is it ja jv ka kk km kn ko lb lg ln lo lt lv mg mk ml mn mr ms my ne nl no ns oc or pa pl ps pt ro "
+    "ru sd si sk sl so sq sr ss su sv sw ta th tl tn tr uk ur uz vi wo xh yi yo zh zu"
+).split())
+MULTILINGUAL = {
+    "repo": "VoragoStudios/gct-m2m100-1.2b-ct2",
+    "rev": "d99c594e2558b39d3fafa6f0e5375fa982dbcc3a",
+    "folder": "m2m100-1.2b",
+    "files": {
+        "config.json": (233, "72901fbd8abd89fb5cf4a388f26fc681f5c4c58a1e1a88b30b879f107270e7ee"),
+        "model.bin": (1249655188, "61a68b96c0e4a10a09a1944f9e6627a8854dccf53a0127817808bb976ce94b4f"),
+        "shared_vocabulary.json": (2924622, "18916ac68f9ac8fbd5250ca603dcb3861aac8672924d93a8dadc82eb3147f941"),
+        "sentencepiece.bpe.model": (2423393, "d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a"),
+    },
+}
 TRANSLATORS = {'it-en': {'repo': 'VoragoStudios/gct-opus-mt-tc-big-it-en-ct2',
            'rev': '0f3d97f59e65e95730fc784a2060aacc42044237',
            'files': {'config.json': [233, '72901fbd8abd89fb5cf4a388f26fc681f5c4c58a1e1a88b30b879f107270e7ee'],
@@ -33,6 +53,22 @@ TRANSLATORS = {'it-en': {'repo': 'VoragoStudios/gct-opus-mt-tc-big-it-en-ct2',
                      'shared_vocabulary.json': [1024215, '51008eafa076154c3a96b439b956b3ae3942510f3108067026dced8219289f8a'],
                      'source.spm': [802852, '50e828d41b3ea6c89ef4c3312cb74ba3d942f4d313ec19c5115aa535cb5ba286'],
                      'target.spm': [820134, 'cf5ee094f498d8391ff2bbd52c4488c3d53f72175ff9b3e8094bfd45ffc77c59']}}}
+
+def translation_language(code):
+    return "jv" if code == "jw" else code
+
+def translation_model(language, target):
+    language = translation_language(language)
+    if target == "off" or language == target:
+        return None
+    pair = f"{language}-{target}"
+    if pair in TRANSLATORS:
+        return pair
+    if target == "en":
+        return None
+    if language != "auto" and language not in TRANSLATION_LANGUAGES:
+        raise ValueError(f"Translation from {language.upper()} is unavailable. Choose transcription or English.")
+    return "m2m100"
 
 def acquire(name, size, sha, url, shipped, cache, progress):
     for path in (shipped / name, cache / name):
@@ -66,20 +102,6 @@ def literal(text):
     text = "".join(" " if unicodedata.category(c) in ("Cc","Cf") else c for c in text)
     text = " ".join(text.replace("|", "¦").split())
     return "／" + text[1:] if text.startswith("/") else text
-
-def pieces(text, limit=240):
-    """Split at words, or code points for a single oversized word."""
-    out = []
-    while text:
-        text = literal(text)
-        end = len(text.encode("utf-8")[:limit].decode("utf-8", "ignore"))
-        if end < len(text):
-            boundary = text.rfind(" ", 0, end + 1)
-            if boundary > 0:
-                end = boundary
-        out.append(literal(text[:end]))
-        text = text[end:].lstrip()
-    return [p for p in out if p]
 
 class Segmenter:
     def __init__(self, pause_ms=750, floor_db=-48, min_voiced=7):
@@ -125,14 +147,10 @@ class Engine:
 
     def prepare(self, cfg, progress):
         from pywhispercpp.model import Model
-        pair = None
-        if cfg["target"]=="it":
-            pair="en-it"
-        elif cfg["target"]=="en" and cfg.get("language")=="it":
-            pair="it-en"
+        pair = translation_model(cfg["language"], cfg["target"])
         profile = cfg["profile"]
         # Turbo transcribes. Use Small for Whisper's direct speech translation.
-        if profile=="Precision" and cfg["target"]=="en" and pair is None:
+        if profile=="Precision" and cfg["target"]=="en" and cfg["language"]!="en" and pair is None:
             profile="Quality"
         key = profile, cfg["backend"]
         if key != self.key:
@@ -158,8 +176,9 @@ class Engine:
         if pair and self.mt is None:
             import ctranslate2
             import sentencepiece as sp
-            spec=TRANSLATORS[pair]
-            folder="big-"+pair
+            multilingual = pair == "m2m100"
+            spec = MULTILINGUAL if multilingual else TRANSLATORS[pair]
+            folder = spec["folder"] if multilingual else "big-"+pair
             paths=[]
             for filename,(size,sha) in spec["files"].items():
                 url=f"https://huggingface.co/{spec['repo']}/resolve/{spec['rev']}/{filename}"
@@ -175,33 +194,49 @@ class Engine:
                         part = directory / (path.name + ".part")
                         shutil.copyfile(path, part)
                         part.replace(directory / path.name)
-            self.mt = (ctranslate2.Translator(str(directory), device="cpu", compute_type="int8", intra_threads=3),
-                       sp.SentencePieceProcessor(model_file=str(directory/"source.spm")),
-                       sp.SentencePieceProcessor(model_file=str(directory/"target.spm")))
+            source = sp.SentencePieceProcessor(model_file=str(directory/("sentencepiece.bpe.model" if multilingual else "source.spm")))
+            target = source if multilingual else sp.SentencePieceProcessor(model_file=str(directory/"target.spm"))
+            self.mt = (ctranslate2.Translator(str(directory), device="cpu", compute_type="int8", intra_threads=3), source, target)
             self.mt_pair = pair
 
-    def recognize(self, pcm, cfg, cancelled):
+    def recognize(self, pcm, cfg, cancelled, *, preview=None):
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         # Give the decoder acoustic context after a word that ends at key-up.
         audio = np.pad(audio, (0, max(3200, 16000 - len(audio))))
-        to_it = cfg["target"] == "it"
-        lang = "en" if to_it else cfg["language"]
-        segments = self.model.transcribe(audio, language=lang, translate=cfg["target"] == "en" and self.mt_pair is None,
-                            initial_prompt=cfg["vocabulary"] or "", extract_probability=True,
+        lang = cfg["language"]
+        if lang == "auto" and (preview or self.mt_pair == "m2m100"):
+            (lang, _), _ = self.model.auto_detect_language(audio)
+        if cancelled():
+            return ""
+        direct_english = cfg["target"] == "en" and lang != "en" and self.mt_pair is None
+        text = self.decode(audio, lang, direct_english and preview is None, cancelled)
+        if not text:
+            return ""
+        if preview:
+            preview(lang, literal(text))
+            if direct_english:
+                return literal(self.decode(audio, lang, True, cancelled))
+        if self.mt_pair and translation_language(lang) != cfg["target"] and not cancelled():
+            text = self.translate(text, translation_language(lang), cfg["target"])
+        return literal(text) if not cancelled() else ""
+
+    def decode(self, audio, lang, translate, cancelled):
+        if cancelled():
+            return ""
+        segments = self.model.transcribe(audio, language=lang, translate=translate,
+                            initial_prompt=WOW_VOCABULARY, extract_probability=True,
                             abort_callback=cancelled)
         spoken = [s for s in segments if s.text.strip() and
                   not re.fullmatch(r"\s*[\[(].*?[\])]\s*", s.text)]
-        if not any(s.probability >= .30 for s in spoken):
+        if cancelled() or not any(s.probability >= .30 for s in spoken):
             return ""
-        text = " ".join(s.text.strip() for s in spoken)
-        if cancelled() or not text:
-            return ""
-        if self.mt_pair:
-            text = self.translate(text)
-        return literal(text)
+        return " ".join(s.text.strip() for s in spoken)
 
-    def translate(self, text):
+    def translate(self, text, language=None, target_language=None):
         translator, source, target = self.mt
+        multilingual = self.mt_pair == "m2m100"
+        if multilingual and (language not in TRANSLATION_LANGUAGES or target_language not in TRANSLATION_LANGUAGES):
+            raise ValueError("This language pair is unavailable. Choose a supported spoken language or translate to English.")
         if self.mt_pair == "en-it":
             # In group-chat phrases, "party" has the WoW group sense.
             text = re.sub(r"\bparty(?=\s+(?:is ready|leader|member|chat)\b)", "group", text, flags=re.IGNORECASE)
@@ -210,14 +245,24 @@ class Engine:
             text = re.sub(r"\b(fare da (tank|healer|dps)) se vi manca(?=[.!?]|$)",
                           r"\1 se vi serve un \2", text, flags=re.IGNORECASE)
         # OPUS-MT can stop at the first sentence when a recording contains several.
-        sentences = re.split(r"(?<=[!?])\s+|(?<=\.)(?<!\b\w\.)\s+", text.strip())
+        sentences = [part for part in re.split(r"(?<=[。！？])\s*|(?<=[!?؟])\s+|(?<=\.)(?<!\b\w\.)\s+",text.strip()) if part]
         inputs = [source.encode(sentence, out_type=str) + ["</s>"] for sentence in sentences]
+        options = {}
+        if multilingual:
+            for tokens in inputs:
+                tokens.insert(0, f"__{language}__")
+            target_token = f"__{target_language}__"
+            options["target_prefix"] = [[target_token] for _ in inputs]
         limits = [min(300, 12 + 3 * len(tokens)) for tokens in inputs]
         results = translator.translate_batch(inputs, beam_size=4,
-                                              max_decoding_length=max(limits), no_repeat_ngram_size=3)
+                                              max_decoding_length=max(limits), no_repeat_ngram_size=3, **options)
         translated = []
         for tokens, limit, result in zip(inputs, limits, results, strict=True):
             words = result.hypotheses[0]
+            if multilingual:
+                if not words or words[0] != target_token:
+                    raise ValueError("Incomplete translation")
+                words = words[1:]
             if len(words) >= limit or len(words) > 3 * len(tokens) + 6:
                 raise ValueError("Translation too long")
             sentence = target.decode(words).strip()

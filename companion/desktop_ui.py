@@ -1,4 +1,5 @@
 """Desktop layout and palette shared by the main window and settings."""
+import re
 import sys
 import webbrowser
 import tkinter as tk
@@ -7,7 +8,7 @@ from ctypes import wintypes as W
 from pathlib import Path
 from tkinter import ttk
 from PIL import Image, ImageOps, ImageTk
-from platform_win import (ACTION_NAMES, VOICE_ACTIONS, client_to_screen, foreground,
+from platform_win import (ACTION_NAMES, VOICE_ACTIONS, api, kernel, client_to_screen, foreground,
                           get_client_rect, get_parent, get_style, set_dpi, set_style, set_window_pos)
 
 BG="#101b1e"
@@ -19,6 +20,16 @@ MUTED="#b2c5c2"
 LINE="#354849"
 MIC_DOT=(184,184,249,249)
 MIC_DOT_OUTLINE="#e0b774"
+locale_info=api(kernel,"GetLocaleInfoEx",C.c_int,W.LPCWSTR,W.DWORD,W.LPWSTR,C.c_int)
+
+def language_label(code,t):
+    labels={"auto":t("Auto-detect","Rilevamento automatico"), "en":t("English","Inglese"),
+            "it":t("Italian","Italiano"), "jw":"Javanese", "tl":"Tagalog", "yue":"Cantonese"}
+    if code in labels:
+        return labels[code]
+    name=C.create_unicode_buffer(128)
+    locale_info(code,0x1001,name,len(name))  # LOCALE_SENGLISHLANGUAGENAME
+    return name.value if name.value and not name.value.startswith("Unknown Language") else code.upper()
 
 
 class MicIndicator:
@@ -96,6 +107,67 @@ def theme(root):
     root.option_add("*TCombobox*Listbox.foreground",TEXT)
     style.configure("TSeparator",background=LINE,lightcolor=LINE,darkcolor=LINE)
 
+class MicrophonePreview(tk.Frame):
+    def __init__(self,parent,t):
+        super().__init__(parent,bg=PANEL,highlightthickness=1,highlightbackground=LINE,padx=14,pady=10)
+        self.t=t
+        self.original=self.row(t("Transcript","Trascrizione"))
+        self.original[0].pack(fill="x")
+        self.separator=ttk.Separator(self)
+        self.translation=self.row(t("Translation","Traduzione"))
+        self.hint=ttk.Label(self,background=PANEL,foreground=MUTED,wraplength=520,justify="left",text=t(
+            "Choose a translation language in Settings → Speech to test it here.",
+            "Per provare la traduzione, scegli una lingua in Impostazioni → Voce."))
+
+    def row(self,title):
+        area=tk.Frame(self,bg=PANEL)
+        area.columnconfigure(0,weight=1)
+        ttk.Label(area,text=title,background=PANEL,foreground=TEXT,font=("Segoe UI",10,"bold")).grid(row=0,column=0,sticky="w")
+        language=ttk.Label(area,background=PANEL,foreground=MUTED)
+        language.grid(row=0,column=1,sticky="e")
+        body=tk.Frame(area,bg=PANEL)
+        body.grid(row=1,column=0,columnspan=2,sticky="ew",pady=(4,0))
+        body.columnconfigure(0,weight=1)
+        text=tk.Text(body,width=1,height=2,wrap="word",font=("Segoe UI",11),bg=PANEL,fg=TEXT,
+                     borderwidth=0,highlightthickness=1,highlightbackground=PANEL,highlightcolor=GOLD,
+                     selectbackground="#315451",selectforeground=TEXT,state="disabled")
+        text.grid(row=0,column=0,sticky="ew")
+        scroll=ttk.Scrollbar(body,orient="vertical",command=text.yview)
+        scroll.grid(row=0,column=1,sticky="ns",padx=(5,0))
+        scroll.grid_remove()
+        def scroll_changed(first,last):
+            scroll.set(first,last)
+            if float(last)-float(first)<.999:
+                scroll.grid()
+            else:
+                scroll.grid_remove()
+        text.configure(yscrollcommand=scroll_changed)
+        return area,language,text
+
+    def write(self,row,language,text,placeholder):
+        _,label,area=row
+        label.configure(text=language_label(language,self.t) if language else "")
+        content=text or placeholder
+        if area.get("1.0","end-1c")==content and area.cget("foreground")== (TEXT if text else MUTED):
+            return
+        area.configure(state="normal",foreground=TEXT if text else MUTED)
+        area.delete("1.0","end")
+        area.insert("1.0",content)
+        area.configure(state="disabled",takefocus=bool(text))
+
+    def show(self,language,original,target,translation,waiting):
+        self.write(self.original,language,original,self.t("Your words appear here after a short pause.",
+                                                          "Le parole compaiono qui dopo una breve pausa."))
+        if target=="off":
+            self.separator.pack_forget()
+            self.translation[0].pack_forget()
+            self.hint.pack(fill="x",pady=(3,0))
+        else:
+            self.hint.pack_forget()
+            self.separator.pack(fill="x",pady=(7,8))
+            self.translation[0].pack(fill="x")
+            self.write(self.translation,target,translation,waiting)
+
 def build_window(app):
     root,t=app.root,app.t
     theme(root)
@@ -112,8 +184,9 @@ def build_window(app):
         wordmark.thumbnail((300, 46), Image.Resampling.LANCZOS)
         app.wordmark_image = ImageTk.PhotoImage(wordmark, master=root)
     hero.create_image(24,40,anchor="w",image=app.wordmark_image)
-    app.route_label=hero.create_text(26,77,fill="#e5ebdf",anchor="w",font=("Segoe UI",10))
-    app.hero=hero
+    hero.create_text(26,77,text=t("Voice typing and translation for WoW Forever",
+                                 "Dettatura e traduzione per WoW Forever"),
+                     fill="#e5ebdf",anchor="w",font=("Segoe UI",10))
     body=ttk.Frame(app.dashboard,padding=(24,16,24,12))
     body.pack(fill="both",expand=True)
     top=ttk.Frame(body)
@@ -125,14 +198,7 @@ def build_window(app):
     app.manual=ttk.Button(top,style="Accent.TButton",command=app.manual_toggle)
     app.manual.pack(side="right")
     app.detail=ttk.Label(body,style="Hint.TLabel",wraplength=548,justify="left")
-    app.queue_box=ttk.Frame(body)
-    app.queue_count=ttk.Label(app.queue_box,style="Hint.TLabel")
-    app.queue_count.pack(side="left",padx=(0,8))
-    app.preview=tk.StringVar()
-    app.draft=ttk.Entry(app.queue_box,textvariable=app.preview,state="readonly")
-    app.draft.pack(side="left",expand=True,fill="x",padx=(0,8))
-    app.copy_btn=ttk.Button(app.queue_box,text=t("Copy queue","Copia coda"),command=app.copy)
-    app.copy_btn.pack(side="right")
+    app.mic_test=MicrophonePreview(body,t)
     app.rule=ttk.Separator(body)
     app.rule.pack(fill="x")
     heading=ttk.Frame(body)
@@ -168,5 +234,9 @@ def build_window(app):
     link(" (trevonerd)","https://github.com/trevonerd")
     ttk.Label(credits,text=t(" for "," per "),style="Credit.TLabel").pack(side="left")
     link("Trevisoft","https://trevisoft.dev")
+    metadata=(assets/"windows_version.txt").read_text(encoding="utf-8")
+    version=re.search(r"StringStruct\('ProductVersion', '([^']+)'\)",metadata)[1]
+    app.version_label=ttk.Label(footer,text=f"v{version}",style="Credit.TLabel")
+    app.version_label.pack(side="left",padx=(14,0))
     ttk.Button(footer,text=t("Settings","Impostazioni"),command=app.options).pack(side="left",expand=True,anchor="e",padx=(8,6))
     ttk.Button(footer,text=t("Quit","Esci"),style="Link.TButton",command=app.close).pack(side="right")

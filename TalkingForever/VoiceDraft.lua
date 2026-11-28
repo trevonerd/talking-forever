@@ -119,33 +119,49 @@ function TF.focusPausedDraft()
     if flags==8 then ChatFrameUtil.ActivateChat(current) end
 end
 
-function TF.initVoiceDraft(mic, showDestination)
+function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
     local badge=CreateFrame("Frame",nil,UIParent)
     badge:SetFrameStrata("TOOLTIP")
     badge:Hide()
     local tiles={}
     for i=1,68 do tiles[i]=badge:CreateTexture(nil,"OVERLAY"); tiles[i]:Hide() end
     local bindingOwner=CreateFrame("Frame",nil,UIParent)
-    local openKey
-    local function bindingValid()
-        if not openKey then return false end
-        local chord="CTRL-SHIFT-F"..openKey
-        return GetBindingAction(chord,true)=="TALKINGFOREVER_DRAFT" and GetBindingAction(chord,false)==""
+    local bridgeKey, bridgeAction, repeatKey
+    local function bindingValid(key,action)
+        if not key then return false end
+        local chord="CTRL-SHIFT-F"..key
+        return GetBindingAction(chord,true)==action and GetBindingAction(chord,false)==""
+    end
+    local function reserve(action,highest)
+        for n=highest,highest-5,-1 do
+            local chord="CTRL-SHIFT-F"..n
+            if GetBindingAction(chord,true)=="" then
+                SetOverrideBinding(bindingOwner,false,chord,action)
+                if bindingValid(n,action) then return n end
+            end
+        end
     end
     local function checkBindings()
         if InCombatLockdown() or not SetOverrideBinding then return end
-        if openKey then
-            if bindingValid() then return end
-            ClearOverrideBindings(bindingOwner)
-            openKey=nil
+        local action=TF.companionReady and "TALKINGFOREVER_DRAFT" or "TALKINGFOREVER_COMPANION"
+        if bridgeAction==action and bindingValid(bridgeKey,action) then
+            if not TF.companionReady or bindingValid(repeatKey,"TALKINGFOREVER_REPEAT") then return end
         end
-        for n=12,7,-1 do
-            local chord="CTRL-SHIFT-F"..n
-            if GetBindingAction(chord,true)=="" then
-                SetOverrideBinding(bindingOwner,false,chord,"TALKINGFOREVER_DRAFT")
-                if GetBindingAction(chord,true)=="TALKINGFOREVER_DRAFT" then openKey=n; return end
-            end
-        end
+        ClearOverrideBindings(bindingOwner)
+        bridgeAction=action
+        -- A delayed confirmation keystroke must never open chat after setup.
+        bridgeKey=reserve(action,TF.companionReady and 12 or 6)
+        repeatKey=TF.companionReady and bridgeKey and reserve("TALKINGFOREVER_REPEAT",12)
+    end
+    local function canUseBinding(activeChat)
+        return not InCombatLockdown() and not activeChat and GetCurrentKeyBoardFocus
+            and not GetCurrentKeyBoardFocus() and bindingValid(bridgeKey,bridgeAction)
+    end
+    function TalkingForever_ConfirmCompanion()
+        if TF.companionReady or not canUseBinding(ChatFrameUtil.GetActiveWindow()) then return end
+        TF.companionReady=true
+        C_Timer.After(0,checkBindings)
+        onCompanionReady()
     end
     bindingOwner:RegisterEvent("PLAYER_ENTERING_WORLD")
     bindingOwner:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -178,14 +194,15 @@ function TF.initVoiceDraft(mic, showDestination)
         drawCommands()
     end
     local function update()
-        local id,rev,used,room,flags,dest,signature,route=TF.draftStatus()
+        local id,rev,used,room,flags,dest,signature,route
+        if TF.companionReady then id,rev,used,room,flags,dest,signature,route=TF.draftStatus() end
         local activeChat=ChatFrameUtil.GetActiveWindow()
-        local canOpen=not id and TF.db and TF.db.enabled and not InCombatLockdown()
-            and not activeChat and GetCurrentKeyBoardFocus and not GetCurrentKeyBoardFocus()
-            and bindingValid()
-        local showMic=mic and mic:IsVisible()
+        local idleBinding=not id and canUseBinding(activeChat)
+        local canConfirm=not TF.companionReady and idleBinding
+        local canOpen=TF.companionReady and bridgeAction=="TALKINGFOREVER_DRAFT" and TF.db.enabled and idleBinding
+        local showMic=TF.companionReady and mic and mic:IsVisible()
         if showMic and showDestination then showDestination(route, activeChat, flags==8) end
-        if not id and not canOpen and not showMic then badge:Hide(); return end
+        if not id and not canOpen and not canConfirm and not showMic then badge:Hide(); return end
         local width=GetPhysicalScreenSize()
         if not width or width <= 0 then badge:Hide(); return end
         local px=UIParent:GetWidth()/width
@@ -230,8 +247,13 @@ function TF.initVoiceDraft(mic, showDestination)
             drawCommands()
         end
         local values={}
-        if canOpen then
-            values={213,58,openKey,255-openKey,147}
+        if canConfirm then
+            values={214,59,bridgeKey,255-bridgeKey,148}
+        elseif canOpen then
+            values={213,58,bridgeKey,255-bridgeKey,147}
+            if bindingValid(repeatKey,"TALKINGFOREVER_REPEAT") then
+                values[6],values[7]=repeatKey,255-repeatKey
+            end
         elseif id then
             values={165,math.floor(id/65536),math.floor(id/256)%256,id%256,rev,used,room,flags,0,90}
             for i=1,8 do values[9]=(values[9]+i*values[i])%251 end

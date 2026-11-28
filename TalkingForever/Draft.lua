@@ -90,5 +90,9 @@ local function prepare(dest)
 end
 TF.prepare = prepare
 function TalkingForever_OpenDraft()
-    if TF.db and TF.db.enabled then prepare({kind=TF.db.destination}) end
+    if TF.companionReady and TF.db.enabled then prepare({kind=TF.db.destination}) end
+end
+
+function TalkingForever_RepeatDraft()
+    if TF.companionReady and TF.available(last) then prepare(last) end
 end

@@ -26,6 +26,8 @@ Get-Content .\build\verification.json
 
 Use a dedicated build and dist directory. PyInstaller refreshes its generated TalkingForever output folder. The Windows build includes the checked Base and Small Q5_1 speech models and both TC Big translation directions. The fixture generator requires installed Microsoft English and Italian desktop voices. The fixture test reads those WAVs in memory and writes its results to the named JSON file. Use synthetic recordings for reproducible tests. The verification command never opens a microphone.
 
+The verifier exercises the optional multilingual model when its files are already present in `verify-cache/m2m100-1.2b` next to the report. The normal portable build and its offline checks use the bundled speech and Italian ↔ English models.
+
 Copy the complete portable folder to distribute it. Preserve the licenses and model cards. For distribution of the addon alone, archive the TalkingForever folder as the ZIP's one top-level directory, with TalkingForever.toc immediately below it. Use README.md as installation guidance and disclose the external Windows companion on the distribution page.
 
 ## Release roadmap

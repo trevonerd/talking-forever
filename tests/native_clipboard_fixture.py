@@ -57,23 +57,20 @@ def native_paste(count,events,size):
     return 4
 app=App.__new__(App)
 app.cfg={"ui":"it","ptt_auto_send":True}
+app.reset_delivery()
+app.game_hwnd=hwnd
 app.active_draft=origin
-app.hold_submit=True
-app.hold_receipt=None
-app.clear_continuous_send()
-app.next_attempt=0
+app.auto_send=True
 app.clip=clip
-app.awaiting=app.manual_clip=None
-app.copy_requested=False
-app.confirmed=deque()
-app.session=SimpleNamespace(drafts=deque([("città più",0,origin),("già",1,origin)]),pending=0,stream=None)
+app.session=SimpleNamespace(drafts=deque(["città più già"]),pending=0,stream=None)
 with patch("app.time.monotonic",side_effect=lambda:now[0]),patch("app.read_badge",side_effect=badge),patch("delivery.read_badge",side_effect=badge),patch("delivery.foreground",return_value=hwnd),patch("delivery.key_state",return_value=0),patch("delivery.send_input",side_effect=native_paste):
     for _ in range(120):
         now[0]+=.1
-        app.fill_draft(False,True)
-        if app.hold_submit: app.finish_send(True)
-        if not app.session.drafts: break
-assert history==["città","città pi","città più","città più già"],history
+        app.fill_draft(True)
+        if app.send_receipt:
+            app.finish_send(now[0])
+            break
+assert history==["città","città pi","città più già"],history
 assert not app.session.drafts
 assert submitted==["città più già"]
 print("Native EDIT received two truncated pastes and recovered the complete Unicode draft.")

@@ -118,11 +118,10 @@ KEYS.update({f"F{i}":0x6f+i for i in range(1,25)})
 KEYS.update({c:ord(c) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"})
 MODIFIERS = {"Ctrl","Alt","Shift"}
 VOICE_ACTIONS = ("ptt","always","cancel")
-ACTIONS = VOICE_ACTIONS + ("insert","copy")
+ACTIONS = VOICE_ACTIONS
 
 ACTION_NAMES = {"ptt":("Hold to talk","Tieni premuto per parlare"),"always":("Continuous listening","Ascolto continuo"),
-                "insert":("Insert queue here","Inserisci coda qui"),
-                "copy":("Copy queue","Copia coda"),"cancel":("Cancel this phrase","Annulla frase in corso")}
+                "cancel":("Cancel this phrase","Annulla frase in corso")}
 
 def parse_keys(binding):
     parts = binding.split("+") if binding else []

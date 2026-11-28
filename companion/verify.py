@@ -45,14 +45,14 @@ def check_early_release(engine,model_dir,fixture_dir):
             session.update()
             time.sleep(.01)
         assert session.drafts and not session.error,session.error
-        text=session.drafts[0][0]
+        text=session.drafts[0]
         assert "castello" in text.casefold(),text
         return text
     finally:
         session.close()
 
 def run(model_dir, fixture_dir, report):
-    from speech import Engine, Segmenter
+    from speech import Engine, Segmenter, MULTILINGUAL
     from acceleration import VULKAN
     import settings
     import tkinter as tk
@@ -66,7 +66,7 @@ def run(model_dir, fixture_dir, report):
         root=tk.Tk()
         root.withdraw()
         with patch("app.Foreground.check",return_value=False):
-            app=App(root,(settings.DEFAULT.copy(),False),model_dir)
+            app=App(root,({**settings.DEFAULT,"language":"it","target":"en"},False),model_dir)
             try:
                 options=Options(app)
                 options.win.withdraw()
@@ -80,7 +80,12 @@ def run(model_dir, fixture_dir, report):
                     root.update()
                     time.sleep(.03)
                 assert app.session.ready and app.session.stream is None, app.session.error
-                with patch("session.sd.RawInputStream") as stream, patch.object(app.session,"submit",side_effect=AssertionError("Microphone test submitted a phrase")):
+                app.render()
+                root.update_idletasks()
+                compact_height=root.winfo_reqheight()
+                out["companion_version"]=app.version_label.cget("text").removeprefix("v")
+                assert out["companion_version"] and root.winfo_reqwidth()==624
+                with patch("session.sd.RawInputStream") as stream:
                     app.manual_toggle()
                     assert app.session.state()=="testing"
                     callback=stream.call_args.kwargs["callback"]
@@ -88,19 +93,40 @@ def run(model_dir, fixture_dir, report):
                         while len(frame:=voice.readframes(480))==960:
                             callback(frame,480,None,sd.CallbackFlags())
                             app.session.update()
-                    assert app.session.voice_until>0
+                    assert app.session.test_heard
+                    for _ in range(30):
+                        callback(bytes(960),480,None,sd.CallbackFlags())
+                        app.session.update()
+                    until=time.monotonic()+15
+                    while app.session.pending and time.monotonic()<until:
+                        app.session.update()
+                        time.sleep(.03)
+                    assert app.session.stream is not None and not app.session.drafts and not app.session.pending
+                    language,original,translated,_=app.session.test_preview
+                    assert language=="it" and "castello" in original.casefold() and "castle" in translated.casefold()
+                    app.render()
+                    assert app.mic_test.original[2].get("1.0","end-1c")==original
+                    assert app.mic_test.translation[2].get("1.0","end-1c")==translated
+                    root.update_idletasks()
+                    assert root.winfo_reqheight()>compact_height
                     app.manual_toggle()
-                    assert app.session.stream is None and not app.session.drafts and not app.session.pending
-                    out["microphone_test_detects_voice_only"]=True
+                    app.render()
+                    root.update_idletasks()
+                    stream.return_value.close.assert_called_once()
+                    assert app.session.stream is None and app.session.test_preview is None
+                    assert not app.mic_test.winfo_manager() and root.winfo_reqheight()==compact_height
+                    out["microphone_test"]={"source":language,"original":original,"translation":translated,
+                                            "game_drafts":0,"compact_after_stop":True}
                 import tempfile
                 with tempfile.TemporaryDirectory() as folder, patch("settings.HOME",Path(folder)):
                     app.options()
                     options=app.dialog
                     assert app.cfg["ui"]=="en" and options.values["ui"].get()=="English"
-                    app.session.drafts.append(("test",time.monotonic(),None))
                     options.values["ui"].set("Italiano")
                     options.apply()
-                    assert app.copy_btn.cget("text")=="Copia coda"
+                    root.update_idletasks()
+                    assert app.manual.cget("text")=="Prova microfono"
+                    assert app.version_label.cget("text")==f"v{out['companion_version']}" and root.winfo_reqwidth()==624
                     assert settings.load()[0]["ui"]=="it"
                     assert str(app.tray.menu.items[0].text)=="Apri"
                     app.options()
@@ -109,9 +135,9 @@ def run(model_dir, fixture_dir, report):
                     assert options.values["ui"].get()=="Italiano"
                     options.values["ui"].set("English")
                     options.apply()
-                    assert settings.load()[0]["ui"]=="en" and app.copy_btn.cget("text")=="Copy queue"
+                    assert settings.load()[0]["ui"]=="en" and app.manual.cget("text")=="Test microphone"
                     assert str(app.tray.menu.items[0].text)=="Open"
-                    assert app.session.drafts.popleft()[0]=="test" and app.session.ready
+                    assert not app.session.drafts and app.session.ready
                     out["live_language_switch"]=True
                 out["tray_started_idle"]=bool(app.tray.visible)
                 assert out["tray_started_idle"]
@@ -165,6 +191,18 @@ def run(model_dir, fixture_dir, report):
                                  segments=len(clips),prepare_s=round(load,3),
                                  elapsed_s=round(elapsed,3),cpu_s=round(time.process_time()-cpu,3)))
         out["readings"]=readings
+        glossary_fixtures = (("glossary-en.wav","en"),("glossary-it.wav","it"))
+        if all((fixture_dir/name).is_file() for name,_ in glossary_fixtures):
+            glossary_results = {}
+            for name,language in glossary_fixtures:
+                cfg={**settings.DEFAULT,"language":language}
+                engine.prepare(cfg,lambda *_:None)
+                with wave.open(str(fixture_dir/name)) as source:
+                    text=engine.recognize(source.readframes(source.getnframes()),cfg,lambda:False)
+                assert "orgrimmar" in text.casefold(),text
+                glossary_results[language]=text
+            assert all("orgrimmar" not in reading["text"].casefold() for reading in readings)
+            out["wow_glossary"]=glossary_results
         complete = []
         for lang,target,phrase,expected in (
             ("it","en","Mi dai una mano? Ho finito il mana.",("hand","out of mana")),
@@ -175,6 +213,20 @@ def run(model_dir, fixture_dir, report):
             assert all(term in translated.casefold() for term in expected), translated
             complete.append(translated)
         out["multi_sentence_translations"]=complete
+        if (engine.cache/MULTILINGUAL["folder"]/"model.bin").is_file():
+            multilingual=[]
+            for fixture,language,target,expected in (
+                ("it-IT","it","es",("grupo","castillo")),
+                ("it-IT","auto","fr",("groupe","château")),
+                ("en-US","en","de",("eingang","dungeon")),
+            ):
+                cfg={**settings.DEFAULT,"profile":"Quality","language":language,"target":target}
+                engine.prepare(cfg,lambda *_:None)
+                with wave.open(str(fixture_dir/(fixture+".wav"))) as source:
+                    text=engine.recognize(source.readframes(source.getnframes()),cfg,lambda:False)
+                assert all(term in text.casefold() for term in expected),text
+                multilingual.append(dict(fixture=fixture,language=language,target=target,text=text))
+            out["multilingual_fixture_results"]=multilingual
         out["early_release_italian"]=check_early_release(engine,model_dir,fixture_dir)
         class Memory(c.Structure):
             _fields_=[("cb",w.DWORD),("faults",w.DWORD)]+[(n,c.c_size_t) for n in (

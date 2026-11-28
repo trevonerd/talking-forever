@@ -11,5 +11,5 @@ TF.labels = {
     WHISPER=WHISPER or "Whisper", CHANNEL=CHANNEL or "Channel",
 }
 function TF.notice(en,it)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffcc66Talking Forever|r  " .. TF.t(en,it))
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffcc66Talking Forever|r  " .. TF.t(en,it or en))
 end

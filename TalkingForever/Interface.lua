@@ -1,7 +1,27 @@
-local _, TF = ...
+local addonName, TF = ...
 local t = TF.t
 local categories = {"ASK","LAST","SAY","YELL","PARTY","RAID","GUILD","OFFICER","INSTANCE_CHAT"}
 local panel, minimap, popup, category
+local companionURL = "https://github.com/trevonerd/talking-forever"
+local welcomeShown
+
+local function showSetup(intro)
+    local steps="Download the Windows companion from Releases, extract the ZIP, and run TalkingForever.exe.\n" .. companionURL
+    TF.notice(intro and intro .. "\n" .. steps or steps)
+end
+
+local function remindSetup()
+    if TF.companionReady then return end
+    if InCombatLockdown() then C_Timer.After(30,remindSetup); return end
+    if not welcomeShown then
+        welcomeShown=true
+        showSetup("Welcome to Talking Forever! Speak a message and see it appear as a draft in WoW chat. " ..
+            "Start the Windows companion to reveal your in-game microphones.")
+    else
+        showSetup("Ready to dictate? Start the Windows companion to enable your in-game microphones.")
+    end
+    C_Timer.After(600,remindSetup)
+end
 function TF.choosingDestination()
     return popup and popup:IsShown()
 end
@@ -228,12 +248,11 @@ local function setup()
     end
     placeMic()
     UIParent:HookScript("OnSizeChanged",placeMic)
-    mic:SetShown(not TF.db.hideMic)
+    mic:Hide()
     panel = CreateFrame("Frame")
     panel.name = "Talking Forever"
     label(panel,"Talking Forever",20,-20,"GameFontNormalHuge")
-    local info=label(panel,t("Click the floating microphone to open chat and dictate. Review the message, then press Enter to send.",
-        "Fai clic sul microfono mobile per aprire la chat e dettare. Controlla il messaggio e premi Invio per inviarlo."),20,-60)
+    local info=label(panel,"",20,-60)
     info:SetWidth(475)
     info:SetJustifyH("LEFT")
     local function check(key,en,it,y,changed)
@@ -247,8 +266,19 @@ local function setup()
         end)
     end
     check("enabled","Let Talking Forever open and fill WoW chat","Consenti a Talking Forever di aprire la chat e scriverci",-113)
-    check("hideMap","Hide minimap button","Nascondi il pulsante minimappa",-145,function() minimap:SetShown(not TF.db.hideMap) end)
-    check("hideMic","Hide floating microphone","Nascondi il microfono mobile",-177,function() mic:SetShown(not TF.db.hideMic) end)
+    local function updateMicrophones()
+        mic:SetShown(TF.companionReady and not TF.db.hideMic or false)
+        minimap:SetShown(TF.companionReady and not TF.db.hideMap or false)
+        if TF.companionReady then
+            info:SetText(t("Click the floating microphone to open chat and dictate. Review the message, then press Enter to send.",
+                "Fai clic sul microfono mobile per aprire la chat e dettare. Controlla il messaggio e premi Invio per inviarlo."))
+        else
+            info:SetText(t("Start the Windows companion to enable the microphones. Type /tf setup for download instructions.",
+                "Avvia il companion Windows per attivare i microfoni. Digita /tf setup per le istruzioni di download."))
+        end
+    end
+    check("hideMap","Hide minimap button","Nascondi il pulsante minimappa",-145,updateMicrophones)
+    check("hideMic","Hide floating microphone","Nascondi il microfono mobile",-177,updateMicrophones)
     label(panel,t("When the microphone opens chat","Quando il microfono apre la chat"),20,-234,"GameFontNormalLarge")
     local menu=CreateFrame("DropdownButton",nil,panel,"WowStyle1DropdownTemplate")
     menu:SetPoint("TOPLEFT",20,-262)
@@ -346,8 +376,7 @@ local function setup()
     mic:SetScript("OnHide",stopMicDrag)
     mic:SetScript("OnClick",function(self,which)
         if micDragged then micDragged=false; return end
-        if which=="RightButton" and not IsShiftKeyDown() then showDestinationMenu(self)
-        elseif which=="RightButton" then TF.micAction(2)
+        if which=="RightButton" then showDestinationMenu(self)
         elseif which=="MiddleButton" then TF.micAction(3)
         elseif not TF.db.enabled then
             TF.notice("Enable chat integration in Talking Forever settings.","Abilita l’integrazione della chat nelle impostazioni di Talking Forever.")
@@ -375,7 +404,7 @@ local function setup()
             GameTooltip:AddLine(t("Left-click to start or finish dictation.","Clic sinistro per avviare o terminare la dettatura."))
         end
         GameTooltip:AddLine(t("Right-click to change destination.","Clic destro per cambiare destinazione."))
-        GameTooltip:AddLine(t("Shift + right-click to copy. Middle-click to cancel.","Maiusc + clic destro per copiare. Clic centrale per annullare."),1,1,1,true)
+        GameTooltip:AddLine(t("Middle-click to cancel the current phrase.","Clic centrale per annullare la frase in corso."),1,1,1,true)
         GameTooltip:Show()
     end)
     mic:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -435,7 +464,6 @@ local function setup()
     panel:HookScript("OnHide",function() if listen:IsShown() then finish() end end)
     category=Settings.RegisterCanvasLayoutCategory(panel,panel.name)
     Settings.RegisterAddOnCategory(category)
-    TF.initVoiceDraft(mic,showMicDestination)
     minimap=CreateFrame("Button","TalkingForeverMapButton",Minimap)
     minimap:SetSize(31,31)
     minimap:SetFrameStrata("MEDIUM")
@@ -486,20 +514,29 @@ local function setup()
         GameTooltip:Show()
     end)
     minimap:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    minimap:SetShown(not TF.db.hideMap)
+    updateMicrophones()
+    TF.initVoiceDraft(mic,showMicDestination,function()
+        updateMicrophones()
+        local version=C_AddOns.GetAddOnMetadata(addonName,"Version")
+        TF.notice("v" .. version .. " — Windows companion installed and running. You're ready to dictate.")
+    end)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText",function(_,box)
         if TF.db.enabled then TF.remember(box) end
     end,TF)
 end
 local events=CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent",function(_,event,name)
-    if event=="ADDON_LOADED" and name=="TalkingForever" then setup()
+    if event=="ADDON_LOADED" and name==addonName then setup()
+    elseif event=="PLAYER_LOGIN" then C_Timer.After(5,remindSetup)
     elseif event=="PLAYER_REGEN_DISABLED" and popup then popup:Hide() end
 end)
 SLASH_TALKINGFOREVER1="/tf"
 SLASH_TALKINGFOREVER2="/talkingforever"
 SlashCmdList.TALKINGFOREVER=function(cmd)
-    if cmd=="chat" then TalkingForever_OpenDraft() else TalkingForever_Settings() end
+    if cmd=="chat" then TalkingForever_OpenDraft()
+    elseif cmd=="setup" then showSetup()
+    else TalkingForever_Settings() end
 end

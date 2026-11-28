@@ -1,3 +1,18 @@
+# Release validation · 1.0.0
+
+Verified on Windows x64 with WoW Forever client `1.60.1.71139` installed on November 28, 2026. The matching addon and companion are both version 1.0.0.
+
+| Check | Result |
+| --- | --- |
+| Regression suite | 52 automated tests passed. Coverage includes Lua 5.1 addon behavior, the Windows clipboard, and multilingual speech and translation. Dictation tests cover opening only after processing, separate verified sends in continuous mode, appending to the same manual draft, rejection of another recipient, and overlapping speech processing. |
+| Companion setup | Lua and Windows fixtures verify the English welcome in both game locales, delayed reminders, hidden microphones before detection, saved visibility preferences, and the separate confirmation shortcut. The fixture checks that a held modifier blocks the shortcut and a confirmation can never trigger the chat-opening shortcut. |
+| Packaged companion | The [executable report](release-1.0.0-check.json) verifies tray startup, the visible version in English and Italian, and a synthetic microphone test that displays the Italian transcript and English translation without creating a game draft. It verifies that ending the test restores the original window height. It also covers CPU transcription and translation, Auto backend with Vulkan available, and retention of the final word on early release. |
+| Precision recognition | The pinned cached model and packaged translation weights produced the expected terms in Italian transcription, Italian → English, and English → Italian with synthetic audio. |
+| Built-in WoW glossary | With synthetic English and Italian audio, Balanced and Quality recognized “Orgrimmar” both alone and in a sentence. The same Balanced Italian single-word fixture had produced “Ogni mare” without the glossary. Ordinary control phrases kept their meaning. |
+| Multilingual translation | Synthetic Italian and English audio exercised Spanish, French with automatic source detection, and German. In a text comparison, M2M100 1.2B preserved a Spanish instruction to wait at an entrance and the future meaning of a Chinese meeting instruction where the 418M model did not. The larger model still changed the nuance of Italian “Non attaccate ancora” into Spanish “No ataques más”. Review before sending. |
+| Physical input | The default Windows microphone delivered a 480-sample mono 16 kHz block without overflow. The probe discarded the samples. |
+| Addon install | All nine installed addon files matched the source by SHA-256. The floating microphone and minimap icon appeared in the live Forever client in the preceding development build. |
+
 # Release validation · 0.4.3
 
 The 40-test suite passed. The [Windows executable report](release-0.4.3-check.json) covers tray startup, the English/Italian dashboard, local transcription and translation, and the final word of an Italian recording.
@@ -58,17 +73,11 @@ The recognizer captured both sentences in the Italian fixture. In English, they 
 
 ## In-game checklist
 
-Complete this section in the installed Forever client with the player's preferred input device. Use a consenting whisper recipient for any send test.
+Use a private test context for automatic sending.
 
-- [ ] Enable Talking Forever in the AddOns list. Log in, open /tf, and verify Settings → AddOns registration. Confirm that a UI reload restores the destination and minimap preference.
-- [ ] Open a whisper, type a prefix, hold Talk and release. Copy the phrase, prepare the active box, paste at the end and inspect the header, recipient, existing prefix, accents and punctuation before sending.
-- [ ] Dictate while moving with chat closed. Open the destination chooser and inspect Say, Yell, Guild, Officer, Party, Raid, Instance, a named channel, and a whisper. Party/Raid/Instance need suitable group membership. Verify that unavailable channels lead to a chooser.
-- [ ] Switch away from an open whisper before a transcription completes. Verify the companion sends nothing. Reopen or select the intended recipient before paste. Test Last destination across a departed custom channel, logout and /reload.
-- [ ] In combat, confirm addon preparation defers to the native chat box. Check for blocked actions and Lua errors while using the native box. Inspect the current edit box when using a chat replacement such as Prat or WIM.
-- [ ] Hold and release a controller chord while moving. Try LB+RB on the intended physical device. Test Copy, Mute, native confirm/cancel, disconnect during speech, and reconnect. Test each target controller and any ConsolePort/Steam Input profile separately.
-- [ ] Test keyboard-free use end to end, including the separately mapped one-action Paste. Verify the profile produces one paste and requires a separate native send.
-- [ ] Start Always On, speak two phrases separated by a pause, and check their order. Try silence, a noisy room and nearby speech. Test click to finish, drag, lock, hide, reset, Shift + right-click to copy, and middle-click to cancel a phrase. Change UI scale and confirm the native button stays on screen.
-- [ ] Right-click the floating microphone with a draft open and choose an automatic destination. Confirm the existing draft keeps its destination and the minimap menu and addon settings reflect the selection. Close the draft and open a new one with the microphone. Check the new destination before entering any text.
-- [ ] Unplug the microphone while recording. Select the recovered input. Alt-tab during recording and during decoding. Confirm the stream stops and stale text never appears. Relaunch the companion to verify listening starts off.
-- [ ] Test long Unicode messages, near-full native chat drafts, restricted channel permissions and repeated speech. Verify each chunk fits before sending. The companion cannot measure the remaining space in an already populated game edit box.
-- [ ] Compare frame times in the same scene and graphics configuration with the companion closed, idle, listening and transcribing. Repeat on CPU and Vulkan, especially on a GPU-limited system. Record build, hardware and profile alongside the results.
+- [ ] Log in with the companion closed. Check the English welcome and hidden microphones. Launch the matching companion and verify the version confirmation and microphone controls.
+- [ ] Hold the Talk shortcut with chat closed, speak and release. Verify that chat opens after processing. Repeat with single-recording automatic sending enabled in a private test context.
+- [ ] With continuous automatic sending off, speak two phrases from a closed chat. Verify both appear in one native draft. Press Enter to send the draft.
+- [ ] With continuous automatic sending on, speak two phrases with a pause. Choose the destination once if prompted. Verify that both become separate messages in that destination while the microphone stays active.
+- [ ] Change or close a draft while the companion is processing. Check that the outcome stays in the intended chat. Repeat on focus loss, in combat, and with a message that exceeds the remaining space.
+- [ ] Try a configured controller binding and unplug the microphone while recording. Confirm capture stops on loss of the device.

@@ -7,7 +7,6 @@ if sys.stderr is None:
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w", encoding="utf8")
 
-from collections import deque
 import ctypes as C
 import json
 import logging
@@ -21,11 +20,12 @@ import pystray
 from PIL import Image, ImageDraw, ImageTk
 from functools import lru_cache
 from desktop_ui import MIC_DOT, MIC_DOT_OUTLINE, MicIndicator, build_window
-from platform_win import ACTIONS, VOICE_ACTIONS, ACTION_NAMES, Inputs, Foreground, Clipboard, kernel, key_state, sequence
+from platform_win import ACTIONS, VOICE_ACTIONS, ACTION_NAMES, Inputs, Foreground, Clipboard, kernel
 import settings
 from session import Session, microphones
-from speech import Engine, PROFILES
-from delivery import read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix, request_chat, opening_key, move_to_end, submit_draft
+from speech import Engine, PROFILES, translation_language
+from delivery import (read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix,
+                      confirm_companion, request_chat, opening_key, move_to_end, submit_draft)
 from platform_win import foreground
 
 ROOT = Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().parent
@@ -33,7 +33,7 @@ STATES = {
     "testing":("Microphone test","Test microfono","#299760"),
     "idle":("Microphone off","Microfono spento","#879b9b"), "listening":("Listening","In ascolto","#299760"),
     "recording":("Recording","Registrazione","#bb3935"), "processing":("Transcribing","Trascrizione","#bc881e"),
-    "loading":("Preparing model","Preparazione modello","#bc881e"), "ready":("Ready to copy","Pronto da copiare","#377fbb"),
+    "loading":("Preparing model","Preparazione modello","#bc881e"), "ready":("Filling chat","Inserimento in chat","#377fbb"),
     "error":("Error","Errore","#aa3b90")
 }
 @lru_cache(maxsize=1)
@@ -61,27 +61,13 @@ class App:
         self.pad_previous=set()
         self.was_game=False
         self.source=None
-        self.confirmed=deque(maxlen=32)
-        self.active_draft=None
-        self.opening_chat=None
-        self.deferred_hwnd=None
-        self.hold_submit=False
-        self.hold_receipt=None
-        self.clear_continuous_send()
-        self.resume_listening=False
-        self.missing_since=None
-        self.request_until=0
-        self.session.read_draft=lambda: self.active_draft
-        self.queue_hint=""
-        self.next_attempt=0
-        self.manual_clip=None
-        self.copy_requested=False
-        self.awaiting=None
+        self.reset_delivery()
         self.exiting=False
         self.learn=None
         self.dialog=None
         self.mic_cursor=None
         self.mic_bounds=None
+        self.next_companion_check=0
         self.choosing_destination=False
         self.clip_until=0
         self.hold_block=True
@@ -112,7 +98,7 @@ class App:
         return it if self.cfg["ui"]=="it" else en
 
     def refresh_language(self):
-        self.info=self.queue_hint=""
+        self.info=""
         self.dashboard.destroy()
         build_window(self)
         self.last_view=None
@@ -144,18 +130,32 @@ class App:
         if not all(clicks): return
         for click in clicks:
             if foreground()!=hwnd: return
-            if click==1:
-                if self.opening_chat and not self.deferred_hwnd: self.end_chat()
-                else: self.toggle("manual")
-            elif click==2: self.copy()
-            else: self.cancel_phrase()
+            if click==1: self.toggle("manual")
+            elif click==3: self.cancel_phrase()
+
+    def reset_delivery(self):
+        self.game_hwnd=self.active_draft=self.awaiting=self.send_receipt=None
+        self.repeat_destination=None
+        self.continuous=self.auto_send=False
+        self.opening_until=self.request_until=self.sent_until=self.send_until=0
+        self.next_attempt=0
+        self.missing_since=None
+
+    def end_chat(self):
+        self.reset_delivery()
+        self.session.cancel()
+        self.clip.clear()
+        self.clip_until=0
+        self.source=None
+        self.hold_block=True
+
+    def stop_with_notice(self,en,it):
+        self.end_chat()
+        self.flash(self.t(en,it))
 
     def cancel_phrase(self):
-        if self.deferred_hwnd or self.opening_chat or self.hold_submit or self.continuous_send_requested:
-            self.end_chat()
-            self.flash(self.t("Phrase cancelled.","Frase annullata."))
-            return
-        if self.session.discard_phrase():
+        if self.session.discard_phrase() or (not self.continuous and self.game_hwnd):
+            if not self.continuous: self.end_chat()
             self.hold_block=True
             self.flash(self.t("Phrase cancelled.","Frase annullata."))
         else:
@@ -163,244 +163,79 @@ class App:
 
     def mute(self):
         self.end_chat()
-        self.clip.clear()
-        self.flash(self.t("Microphone off. Drafts discarded.","Microfono spento. Bozze eliminate."))
-
-    def clear_continuous_send(self):
-        self.continuous_baseline=self.continuous_receipt=None
-        self.continuous_send_requested=False
-
-    def end_chat(self):
-        self.hold_submit=False
-        self.hold_receipt=None
-        self.clear_continuous_send()
-        self.active_draft=self.opening_chat=None
-        self.deferred_hwnd=None
-        self.resume_listening=False
-        self.missing_since=None
-        self.request_until=0
-        self.confirmed.clear()
-        self.awaiting=None
-        self.session.cancel()
-        self.copy_requested=False
-        if self.manual_clip is None:
-            self.clip.clear()
-            self.clip_until=0
-        self.manual_clip=None
-        self.queue_hint=""
-        self.source=None
-        self.next_attempt=0
-        self.hold_block=True
-
-    def copy(self):
-        drafts=self.session.drafts
-        if self.deferred_hwnd: return
-        self.clear_continuous_send()
-        if drafts or self.awaiting: self.hold_submit=False
-        if drafts and self.active_draft:
-            if not self.fg.check(): return
-            state=read_badge(self.active_draft.hwnd)
-            if not self.input_ready(state): return
-        if self.awaiting:
-            self.check_receipt()
-        if self.awaiting and time.monotonic()<self.awaiting[-1]:
-            self.copy_requested=True
-            return
-        self.copy_requested=False
-        if not drafts: return
-        parts=[]
-        size=0
-        for phrase,_,_ in drafts:
-            added=len(phrase.encode("utf8")) + bool(parts)
-            if size+added>255: break
-            parts.append(phrase)
-            size+=added
-        if not parts: return
-        try:
-            self.clip.copy(" ".join(parts))
-        except OSError:
-            self.flash(self.t("Clipboard busy. Try Copy again.","Appunti occupati. Riprova a copiare."))
-            return
-        self.awaiting=None
-        self.confirmed.clear()
-        for _ in parts: drafts.popleft()
-        self.manual_clip=self.clip.owned
-        self.clip_until=time.monotonic()+90
-        self.queue_hint=""
-        self.flash(self.t("Phrases copied","Frasi copiate")+f" ({len(parts)}). "+
-                   self.t("Check the draft and paste with Ctrl+V.","Controlla la bozza e incolla con Ctrl+V."))
+        self.flash(self.t("Microphone off.","Microfono spento."))
 
     def suspend_capture(self):
-        self.hold_submit=False
-        self.clear_continuous_send()
-        if self.deferred_hwnd or self.opening_chat:
-            self.end_chat()
-            return
-        if self.active_draft:
-            self.resume_listening |= self.session.trigger=="always" and self.session.release_at is None
-            self.session.stop(True)
-        else:
-            self.session.stop(False)
-        self.hold_block=True
-        self.source=None
-
-    def insert_here(self):
-        drafts=self.session.drafts
-        if not drafts or not self.fg.check(): return
-        self.clear_continuous_send()
-        state=read_badge(foreground())
-        if not self.input_ready(state): return
-        if not ((state.flags & 1) or
-                (self.confirmed and self.confirmed[-1].same_text(state) and state.flags & 4)):
-            move_to_end(state)
-            return
-        if self.awaiting:
-            self.check_receipt()
-            if self.awaiting and time.monotonic()<self.awaiting[-1]: return
-            if self.awaiting and state.used and not self.awaiting[1].same_text(state):
-                self.flash(self.t("Check the text already in this draft.",
-                                  "Controlla il testo già presente nella bozza."))
-                return
-        self.awaiting=None
-        self.manual_clip=None
-        self.queue_hint=""
-        for i,(text,created,_) in enumerate(drafts):
-            drafts[i]=(text,created,state)
+        self.end_chat()
 
     def toggle(self,kind):
-        if self.hold_submit or self.continuous_send_requested: return
-        if self.session.release_at is not None:
-            self.session.stop(True)
         if self.session.stream:
-            if self.continuous_baseline and kind in ("manual","always"):
-                self.continuous_send_requested=True
-            else:
-                self.clear_continuous_send()
-            self.session.release()
+            if kind!="hold" and self.source=="game": self.session.release()
             return
-        if self.deferred_hwnd or self.opening_chat: return
-        if not self.session.ready: return
+        if not self.session.ready or self.opening_until or self.send_receipt or self.session.pending or self.session.drafts:
+            return
         hwnd=foreground()
         draft=read_badge(hwnd)
-        if self.active_draft and not self.same_input(draft):
-            self.end_chat()
-        if kind=="hold" and self.cfg["autofill"]:
-            if self.session.pending or self.session.drafts or self.awaiting:
-                self.flash(self.t("Finishing the previous phrase.","Sto completando la frase precedente."))
-                return
-            if draft and draft.flags==8: return
-            if not draft and not read_badge(hwnd,opening_key):
-                self.flash(self.t("Open the chat you want to use.","Apri la chat che vuoi usare."))
-                return
-            self.hold_submit=True
-            self.hold_receipt=None
-            self.active_draft=draft
-            self.source="game"
-            self.session.start("deferred_hold")
-            if not self.session.stream:
-                self.hold_submit=False
-            elif not draft:
-                self.deferred_hwnd=hwnd
-                self.request_until=time.monotonic()+3
-                if request_chat(hwnd):
-                    self.opening_chat=(hwnd,time.monotonic()+30)
-        elif draft:
-            if draft.flags!=8: self.start_game(draft,kind)
-        elif self.cfg["autofill"] and self.cfg["open_after"] and read_badge(hwnd,opening_key):
-            self.deferred_hwnd=hwnd
-            self.request_until=0
-            self.source="game"
-            self.session.start("phrase")
-        elif kind=="manual" and request_chat(hwnd):
-            self.opening_chat=(hwnd,time.monotonic()+1.2)
-        else:
-            self.flash(self.t("Open a WoW chat to dictate.","Apri la chat di WoW per dettare."))
-
-    def start_game(self,draft,kind):
-        self.opening_chat=None
-        self.active_draft=draft
+        if (draft and draft.flags==8) or (not draft and not read_badge(hwnd,opening_key)):
+            self.flash(self.t("Return to a normal WoW chat outside combat.","Torna a una chat normale di WoW fuori dal combattimento."))
+            return
+        self.reset_delivery()
+        self.game_hwnd,self.active_draft=hwnd,draft
+        self.continuous=kind=="always" or (kind=="manual" and self.cfg["mode"]=="Always")
+        self.auto_send=self.cfg["continuous_auto_send" if self.continuous else "ptt_auto_send"]
         self.source="game"
-        self.clear_continuous_send()
-        if (kind in ("manual","always") and self.cfg["autofill"] and self.cfg["continuous_auto_send"]
-                and not (self.session.pending or self.session.drafts or self.awaiting)):
-            self.continuous_baseline=draft
-        self.session.start("always" if kind=="always" or (kind=="manual" and self.cfg["mode"]=="Always") else kind)
+        self.session.start("always" if self.continuous else kind)
 
     def same_input(self,draft):
         return bool(self.active_draft and draft and self.active_draft.hwnd==draft.hwnd and self.active_draft.route==draft.route)
+
+    def open_failed(self):
+        self.stop_with_notice("Could not open the intended chat. Start dictation again.",
+                              "Impossibile aprire la chat prevista. Riavvia la dettatura.")
+
+    def watch_chat(self,game):
+        if not game or not self.game_hwnd: return
+        hwnd=self.game_hwnd
+        now=time.monotonic()
+        if self.send_receipt:
+            self.finish_send(now)
+            return
+        if self.opening_until:
+            draft=read_badge(hwnd)
+            if draft:
+                if (draft.flags & 16 and draft.flags & 1 and draft.used==0 and
+                        (self.repeat_destination is None or draft.destination==self.repeat_destination)):
+                    self.active_draft=draft
+                    self.opening_until=self.request_until=0
+                else:
+                    self.open_failed()
+            elif not self.choosing_destination and now>=self.opening_until:
+                self.open_failed()
+            return
+        if self.active_draft:
+            self.input_ready(read_badge(hwnd))
 
     def input_ready(self,draft):
         if self.same_input(draft):
             self.missing_since=None
             if draft.flags!=8: return True
-        elif (draft is None and self.active_draft and foreground()==self.active_draft.hwnd
-                and not read_badge(self.active_draft.hwnd,opening_key)):
+            self.stop_with_notice("The draft lost focus. Review it before dictating again.",
+                                  "La bozza ha perso il focus. Controllala prima di dettare di nuovo.")
+            return False
+        if draft is None and foreground()==self.game_hwnd and not read_badge(self.game_hwnd,opening_key):
             now=time.monotonic()
             if self.missing_since is None: self.missing_since=now
-            if now-self.missing_since>=.4:
-                self.end_chat()
-                return False
-        else:
-            self.end_chat()
-            return False
-        if self.session.stream: self.suspend_capture()
+            if now-self.missing_since<.4: return False
+        self.end_chat()
         return False
-
-    def watch_chat(self,game):
-        if self.opening_chat:
-            hwnd,deadline=self.opening_chat
-            now=time.monotonic()
-            if game and not self.deferred_hwnd and self.choosing_destination:
-                deadline=now+.4
-                self.opening_chat=(hwnd,deadline)
-            if not game or foreground()!=hwnd or now>=deadline:
-                self.end_chat()
-                if game:
-                    self.flash(self.t("Open a WoW chat to dictate.","Apri la chat di WoW per dettare."))
-            else:
-                draft=read_badge(hwnd)
-                if draft and draft.flags!=8:
-                    if not self.deferred_hwnd and draft.flags & 16:
-                        self.start_game(draft,"manual")
-                    elif self.deferred_hwnd and draft.flags & 16 and draft.flags & 1 and draft.used==0:
-                        self.opening_chat=self.deferred_hwnd=None
-                        self.active_draft=draft
-                        self.session.origin=draft
-                        for i,(text,created,_) in enumerate(self.session.drafts):
-                            self.session.drafts[i]=(text,created,draft)
-                    elif self.deferred_hwnd:
-                        self.end_chat()
-                        self.flash(self.t("The addon did not confirm the new chat. Check the destination and reload the addon.",
-                                          "L’addon non ha confermato la nuova chat. Controlla la destinazione e ricarica l’addon."))
-            return
-        if self.deferred_hwnd:
-            hwnd=self.deferred_hwnd
-            if not game or foreground()!=hwnd or not read_badge(hwnd,opening_key):
-                self.end_chat()
-            elif self.hold_submit or (not self.session.stream and not self.session.pending):
-                if not self.hold_submit and not self.session.drafts:
-                    self.deferred_hwnd=self.source=None
-                elif request_chat(hwnd):
-                    self.opening_chat=(hwnd,time.monotonic()+30)
-                elif not self.request_until:
-                    self.request_until=time.monotonic()+3
-                elif time.monotonic()>=self.request_until:
-                    self.end_chat()
-                    self.flash(self.t("Could not open chat. Release the shortcut and try again.",
-                                      "Impossibile aprire la chat. Rilascia la scorciatoia e riprova."))
-            return
-        if self.active_draft and game:
-            state=read_badge(self.active_draft.hwnd)
-            if self.input_ready(state) and self.resume_listening and not self.dialog:
-                self.resume_listening=False
-                self.start_game(state,"always")
 
     def manual_toggle(self):
         if self.session.trigger=="test":
-            self.suspend_capture()
+            self.end_chat()
         else:
-            if self.active_draft or self.opening_chat or self.deferred_hwnd:
-                self.end_chat()
+            model_error=self.session.error if not self.session.ready else ""
+            self.end_chat()
+            self.session.error=model_error
             self.source="desktop"
             self.session.start("test")
 
@@ -408,29 +243,47 @@ class App:
         state=self.session.state()
         self.mic_indicator.update(self.mic_bounds,STATES[state][2] if state!="idle" else None)
         name=self.t(*STATES[state][:2])
-        if state=="ready" and self.cfg["autofill"] and (
-                self.awaiting or any(origin for _,_,origin in self.session.drafts)):
-            name=self.t("Filling chat","Inserimento in chat")
-        if self.session.pending>1:
-            name+=self.t(" · to process: "," · da elaborare: ")+str(self.session.pending)
         now=time.monotonic()
         if self.clip.owned is not None and now>=self.clip_until:
             self.clip.clear()
-        n=len(self.session.drafts)
-        draft=self.session.drafts[0][0] if n else ""
-        hints={"silence":self.t("No clear speech detected.","Nessuna voce rilevata."),
-               "backlog":self.t("Queue full. Copy or discard waiting phrases.","Coda piena. Copia o scarta le frasi in attesa.")}
-        detail=((self.info if now<self.info_until else "") or self.session.error or self.session.progress or hints.get(self.session.notice) or
-                (self.queue_hint if n else ""))
-        if state=="testing":
-            detail=(self.t("Voice detected.","Voce rilevata.") if now<self.session.voice_until else
-                    self.t("Speak into the microphone.","Parla nel microfono."))
+        hints={"silence":self.t("No clear speech detected.","Nessuna voce rilevata.")}
+        detail=(self.info if now<self.info_until else "") or self.session.error or self.session.progress or hints.get(self.session.notice)
+        test_active=self.session.trigger=="test"
+        show_test=self.source=="desktop"
+        preview=self.session.test_preview if show_test else None
+        test_waiting=""
+        target=self.cfg["target"]
+        color=STATES[state][2]
+        if show_test:
+            name=(self.t(*STATES["testing"][:2]) if test_active
+                  else self.t("Test result","Risultato del test"))
+            if not detail and not self.session.ready:
+                detail=self.t("Preparing the speech model…","Preparazione del modello vocale…")
+            if self.session.test_heard and not self.session.error:
+                color=STATES["testing" if test_active else "idle"][2]
+                status=self.t("Voice detected","Voce rilevata")
+                if self.session.pending:
+                    step=self.t("Translating…","Traduzione in corso…") if preview and preview[2] is None and target!="off" else self.t("Transcribing…","Trascrizione in corso…")
+                    status += " · "+step
+                detail=status+(" · "+detail if detail else "")
+            elif not detail:
+                color=STATES["idle"][2]
+                detail=(self.t("Say a short phrase, then pause.","Pronuncia una frase breve, poi fai una pausa.") if test_active
+                        else self.t("Start the test again to try another phrase.","Riavvia il test per provare un'altra frase."))
+            if not preview:
+                test_waiting=self.t("Appears after the transcript.","Compare dopo la trascrizione.")
+            elif translation_language(preview[0])==target:
+                test_waiting=self.t("This phrase is already in the selected language.","La frase è già nella lingua selezionata.")
+            elif self.session.error or preview[2]=="":
+                test_waiting=self.t("Translation unavailable for this phrase.","Traduzione non disponibile per questa frase.")
+            else:
+                test_waiting=self.t("Translating…","Traduzione in corso…")
         if not detail and state=="idle":
             detail=self.t("Click the microphone in WoW to dictate. Press Enter to send.",
                           "Clicca sul microfono in WoW per dettare. Premi Invio per inviare.")
         if self.session.trigger=="always" and state!="listening":
             name += self.t(" · Listening on"," · Ascolto attivo")
-        view=(state,name,n,draft,detail,self.session.trigger,self.cfg["language"],self.cfg["target"],tuple((self.cfg["key_"+a],self.cfg["pad_"+a]) for a in VOICE_ACTIONS))
+        view=(state,name,detail,color,test_active,show_test,preview,test_waiting,self.session.trigger,target,tuple((self.cfg["key_"+a],self.cfg["pad_"+a]) for a in VOICE_ACTIONS))
         if view!=self.last_view:
             self.last_view=view
             self.status.configure(text=name)
@@ -439,25 +292,21 @@ class App:
                 self.detail.pack(fill="x",before=self.rule,pady=(7,12))
             else:
                 self.detail.pack_forget()
-            self.preview.set(draft)
-            self.manual.configure(text=self.t("End test","Termina test") if state=="testing" else self.t("Test microphone","Prova microfono"))
-            self.copy_btn.configure(state="normal" if n else "disabled")
-            if n:
-                self.queue_count.configure(text=self.t("Queued","In coda")+f" ({n})")
-                self.queue_box.pack(fill="x",before=self.rule,pady=(0,12))
+            if show_test:
+                language,original,translated,_=preview or ("","",None,None)
+                if language and translation_language(language)==target:
+                    translated=None
+                self.mic_test.show(language,original,target,translated,test_waiting)
+                self.mic_test.pack(fill="x",before=self.rule,pady=(0,12))
             else:
-                self.queue_box.pack_forget()
+                self.mic_test.pack_forget()
+            self.manual.configure(text=self.t("End test","Termina test") if test_active else self.t("Test microphone","Prova microfono"))
             for action,label in self.binding_labels.items():
                 bindings=[self.cfg[k+action] for k in ("key_","pad_") if self.cfg[k+action]]
                 label.configure(text="  /  ".join(bindings) or self.t("Unassigned","Non assegnato"))
-            languages={"it":self.t("Italian","Italiano"),"en":self.t("English","Inglese"),"auto":self.t("Auto-detect","Rilevamento automatico")}
-            source=languages.get(self.cfg["language"],self.cfg["language"].upper())
-            route=(source+"   →   "+languages[self.cfg["target"]]) if self.cfg["target"]!="off" else source+"   ·   "+self.t("Transcription","Trascrizione")
-            self.hero.itemconfigure(self.route_label,text=route)
-            self.light.configure(foreground=STATES[state][2])
-            color=STATES[state][2]
+            self.light.configure(foreground=color)
             self.tray.icon=mic_image(color)
-            self.tray.title="Talking Forever · "+name+(f" · {n}" if n else "")
+            self.tray.title="Talking Forever · "+name
 
     def tick(self):
         try:
@@ -473,11 +322,15 @@ class App:
             states,pads,lost=self.inputs.poll(self.cfg)
             if (self.was_game and not game and self.source!="desktop") or lost:
                 self.suspend_capture()
-                if lost: self.resume_listening=False
             if self.source=="desktop" and self.session.stream and self.fg.pid!=os.getpid():
                 self.suspend_capture()
             self.was_game=game
             self.poll_mic(game and not self.dialog and not lost)
+            if game and not self.dialog and not lost and not self.mic_bounds and not any(states.values()):
+                now=time.monotonic()
+                if now>=self.next_companion_check:
+                    self.next_companion_check=now+1
+                    confirm_companion(foreground())
             self.watch_chat(game)
             if self.learn:
                 self.learn(pads)
@@ -493,32 +346,15 @@ class App:
                     self.toggle("always")
                 elif "ptt" in edges and not self.hold_block:
                     self.toggle("hold")
-                elif self.session.trigger in ("hold","deferred_hold") and not states["ptt"] and self.session.release_at is None:
+                elif self.session.trigger=="hold" and not states["ptt"] and self.session.release_at is None:
                     self.session.release()
-                if "copy" in edges: self.copy()
-                elif "insert" in edges: self.insert_here()
             self.prev=states
-            new=self.session.update()
-            if self.hold_submit and self.active_draft and new:
-                for i,(text,created,origin) in enumerate(self.session.drafts):
-                    if origin is None:
-                        self.session.drafts[i]=(text,created,self.active_draft)
-            if self.session.error or self.session.notice=="backlog":
-                self.hold_submit=False
-                self.clear_continuous_send()
-            if self.copy_requested:
-                self.copy()
-            if self.manual_clip is not None and (sequence()!=self.manual_clip or time.monotonic()>=self.clip_until
-                    or (game and key_state(17)&0x8000 and key_state(86)&0x8000)):
-                self.manual_clip=None
-            if self.cfg["autofill"]:
-                if not self.deferred_hwnd and not (self.hold_submit and self.session.stream):
-                    self.fill_draft(new,game)
-                    if self.hold_submit or self.continuous_send_requested:
-                        self.finish_send(game)
-            elif (new and game and self.cfg["autocopy"] and
-                  (self.clip.owned is None or self.clip.owned!=sequence())):
-                self.copy()
+            self.session.update()
+            if self.game_hwnd and (self.session.error or self.session.notice=="backlog"):
+                reason=self.session.error or self.t("Speech processing fell behind.","L’elaborazione vocale è rimasta indietro.")
+                self.end_chat()
+                self.flash(reason)
+            self.fill_draft(game)
             self.render()
         except Exception as exc:
             self.suspend_capture()
@@ -528,58 +364,51 @@ class App:
         if not self.exiting:
             self.root.after(30,self.tick)
 
-    def finish_send(self,game):
-        if self.session.stream or self.session.pending or self.session.drafts or self.awaiting: return
-        if self.hold_submit:
-            receipt,enabled=self.hold_receipt,self.cfg["ptt_auto_send"]
-            self.hold_submit=False
-            self.hold_receipt=None
-        elif self.continuous_send_requested:
-            receipt,enabled=self.continuous_receipt,self.cfg["continuous_auto_send"]
-            self.clear_continuous_send()
-        else:
+    def finish_send(self,now):
+        receipt=self.send_receipt
+        state=read_badge(receipt.hwnd)
+        if self.sent_until:
+            if state is None and read_badge(receipt.hwnd,opening_key):
+                self.active_draft=self.send_receipt=None
+                self.sent_until=0
+                self.repeat_destination=receipt.destination
+                if not self.continuous: self.end_chat()
+                return
+            if (state and not self.same_input(state)) or now>=self.sent_until:
+                self.stop_with_notice("WoW did not close the sent draft. Check chat.",
+                                      "WoW non ha chiuso la bozza inviata. Controlla la chat.")
             return
-        if not game or not self.same_input(receipt): return
-        if not enabled or not submit_draft(receipt):
-            self.flash(self.t("Draft ready. Press Enter to send.","Bozza pronta. Premi Invio per inviare."))
+        if state==receipt and submit_draft(receipt):
+            self.sent_until=now+2
+        elif (state and not receipt.same_text(state)) or now>=self.send_until:
+            self.stop_with_notice("Draft ready. Review it and press Enter to send.",
+                                  "Bozza pronta. Controllala e premi Invio per inviarla.")
 
-    def check_receipt(self,recover=False):
-        item,origin,expected,signature,deadline=self.awaiting
+    def check_receipt(self):
+        origin,expected,signature,deadline=self.awaiting
         state=read_badge(origin.hwnd)
         if not self.input_ready(state): return
-        drafts=self.session.drafts
         now=time.monotonic()
         if state!=self.receipt_sample:
             self.receipt_sample=state
             self.sample_since=now
         self.retry_untouched = self.retry_untouched and origin.same_text(state)
-        if (state and state.route==origin.route and state.used==expected and
-                state.revision!=origin.revision and (signature is None or signature==state.fingerprint)):
-            if drafts and drafts[0] is item:
-                drafts.popleft()
-            if not self.confirmed or self.confirmed[-1]!=origin:
-                self.confirmed.clear()
-                self.confirmed.append(origin)
-            self.confirmed.append(state)
-            if self.hold_submit:
-                self.hold_submit=signature is not None
-                self.hold_receipt=state if self.hold_submit else None
-            if self.continuous_baseline:
-                if signature is None: self.clear_continuous_send()
-                else: self.continuous_receipt=state
+        if (state.used==expected and state.revision!=origin.revision and signature is not None
+                and signature==state.fingerprint):
+            self.session.drafts.popleft()
+            self.active_draft=state
             self.awaiting=None
-            self.queue_hint=""
-        elif now>=deadline and recover and not self.copy_requested:
-            if (state.used==0 and state.fingerprint==0 and state.flags & 1
-                    and state.revision!=origin.revision):
-                self.awaiting=None
-                self.confirmed.clear()
-                return
+            if self.auto_send:
+                self.send_receipt=state
+                self.send_until=now+2
+            elif not self.continuous:
+                self.flash(self.t("Draft ready. Press Enter to send.","Bozza pronta. Premi Invio per inviarla."))
+        elif now>=deadline:
             if (self.retry_untouched and origin.heartbeat is not None and state.heartbeat is not None
                     and state.heartbeat!=origin.heartbeat):
                 self.awaiting=None
                 return
-            if (state and now-self.sample_since>=.4 and self.receipt_sample.heartbeat!=state.heartbeat
+            if (now-self.sample_since>=.4 and self.receipt_sample.heartbeat!=state.heartbeat
                     and now>=self.next_attempt):
                 suffix=missing_suffix(origin,state,self.sent_value,require_end=False)
                 if suffix:
@@ -589,57 +418,66 @@ class App:
                         return
                     self.clip_until=now+90
                     if paste_text(state,suffix,self.clip):
-                        self.awaiting=(item,origin,expected,signature,now+2)
+                        self.awaiting=(origin,expected,signature,now+2)
                     return
             if now-self.sample_since>=.6:
-                self.end_chat()
-                self.flash(self.t("Paste could not be confirmed. Check the open chat.",
-                                  "Incolla non confermato. Controlla il testo nella chat aperta."))
+                self.stop_with_notice("Paste could not be confirmed. Check the open chat.",
+                                      "Incolla non confermato. Controlla la chat aperta.")
 
-    def fill_draft(self,new,game):
+    def fill_draft(self,game):
         drafts=self.session.drafts
-        if not game or not drafts: return
+        if not game or not self.game_hwnd or not drafts or self.opening_until or self.send_receipt: return
+        if not self.continuous and (self.session.stream or self.session.pending): return
         if self.awaiting:
-            self.check_receipt(recover=True)
+            self.check_receipt()
             return
         now=time.monotonic()
-        if self.manual_clip is not None:
-            self.queue_hint=self.t("Paste the copied text, or use Insert queue here to continue.",
-                                   "Incolla il testo copiato oppure usa Inserisci coda qui per continuare.")
-            return
         if now<self.next_attempt: return
-        self.next_attempt=now+0.12
-        item=drafts[0]
-        text,_,origin=item
-        state=read_badge(origin.hwnd) if origin else None
-        if not self.input_ready(state): return
-        if state.route!=origin.route:
-            self.end_chat()
+        self.next_attempt=now+.12
+        if not self.continuous and len(drafts)>1:
+            text=" ".join(drafts)
+            drafts.clear()
+            drafts.append(text)
+        text=drafts[0]
+        if len(text.encode("utf8"))>255:
+            self.stop_with_notice("Phrase too long for one WoW message. Try a shorter phrase.",
+                                  "Frase troppo lunga per un messaggio di WoW. Prova una frase più corta.")
             return
-        if self.hold_submit and not (self.hold_receipt or self.active_draft).same_text(state):
-            self.hold_submit=False
-        if self.continuous_baseline and not (self.continuous_receipt or self.continuous_baseline).same_text(state):
-            self.clear_continuous_send()
-        continued=bool(self.confirmed and self.confirmed[-1].same_text(state))
-        target=state if continued or state.flags & 1 else origin
-        value=append_text(target,state,text,continued)
+        if not self.active_draft:
+            repeat=self.repeat_destination is not None
+            if request_chat(self.game_hwnd,repeat=repeat):
+                self.opening_until=now+30
+            elif not self.request_until:
+                self.request_until=now+3
+            elif now>=self.request_until:
+                self.open_failed()
+            return
+        state=read_badge(self.game_hwnd)
+        if not self.input_ready(state): return
+        unchanged=self.active_draft.same_text(state)
+        if self.auto_send and not unchanged:
+            self.stop_with_notice("The draft changed. Review it before sending.","La bozza è cambiata. Controllala prima di inviarla.")
+            return
+        if state.room < len(text.encode("utf8"))+bool(state.flags & 2):
+            self.stop_with_notice("There is no room for this phrase. Review the open draft.",
+                                  "Non c’è spazio per questa frase. Controlla la bozza aperta.")
+            return
+        value=append_text(state,state,text,continued=unchanged)
         if not value:
-            if state.room>=len(text.encode("utf8"))+bool(state.flags & 2):
-                move_to_end(state)
-                self.next_attempt=now+.35
-                return
-            self.end_chat()
-            self.flash(self.t("Dictation stopped. Check the text and remaining space in chat.",
-                              "Dettatura interrotta. Controlla il testo e lo spazio rimasto nella chat."))
+            move_to_end(state)
+            self.next_attempt=now+.35
+            return
+        signature=signature_after(state,value)
+        if signature is None:
+            self.open_failed()
             return
         self.clip_until=now+90
-        self.queue_hint=self.t("Waiting to paste into the open chat.","In attesa di incollare nella chat aperta.")
-        if paste_text(target,value,self.clip):
+        if paste_text(state,value,self.clip):
             self.retry_untouched=True
             self.sent_value=value
-            self.receipt_sample=target
+            self.receipt_sample=state
             self.sample_since=now
-            self.awaiting=(item,target,target.used+len(value.encode("utf8")),signature_after(target,value),now+2)
+            self.awaiting=(state,state.used+len(value.encode("utf8")),signature,now+2)
 
     def navigate(self,pads):
         pressed=set().union(*pads)

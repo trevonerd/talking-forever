@@ -5,7 +5,8 @@ from tkinter import ttk, messagebox
 from pywhispercpp.model import Model
 from platform_win import ACTIONS, KEYS, MODIFIERS, key_state
 from session import microphones
-from speech import PROFILES
+from desktop_ui import language_label
+from speech import TRANSLATION_LANGUAGES, translation_model
 import settings
 
 class Options:
@@ -36,11 +37,18 @@ class Options:
         names={"":self.t("Windows default microphone","Microfono predefinito di Windows"),**{d:d for d in devices}}
         if self.cfg["device"]: names.setdefault(self.cfg["device"],self.cfg["device"])
         self.select(general,"device","Microphone","Microfono",names)
+        def names_by_language(codes):
+            names={code:f"{language_label(code,self.t)} ({code.upper()})" for code in codes}
+            return dict(sorted(names.items(),key=lambda item:item[1].casefold()))
         self.select(general,"language","Spoken language","Lingua parlata",{
-            code:{"auto":self.t("Detect automatically","Rileva automaticamente"),"en":self.t("English","Inglese"),"it":self.t("Italian","Italiano")}.get(code,code)
-            for code in ["auto","en","it"]+[c for c in Model.available_languages() if c not in ("en","it")]})
-        self.select(general,"target","Translate to","Traduci in",{"off":self.t("Off","Disattivata"),
-                    "en":self.t("English","Inglese"),"it":self.t("Italian (from English)","Italiano (dall’inglese)")})
+            "auto":self.t("Detect automatically","Rileva automaticamente"), **names_by_language(Model.available_languages())})
+        self.select(general,"target","Translate to","Traduci in",{
+            "off":self.t("Off · transcription only","Disattivata · solo dettatura"), **names_by_language(TRANSLATION_LANGUAGES)})
+        ttk.Label(general,style="Hint.TLabel",wraplength=460,text=self.t(
+            "Other translation pairs may need a one-time 1.26 GB model download. Translation runs on your PC.",
+            "Altre combinazioni possono richiedere un download di 1,26 GB. La traduzione avviene sul PC."
+        )).grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(2,4))
+        self.row+=1
         self.select(general,"profile","Recognition model","Modello vocale",{
             "Fast":self.t("Fast · 32 MB","Rapido · 32 MB"),"Balanced":self.t("Balanced · 60 MB","Bilanciato · 60 MB"),
             "Quality":self.t("Quality · 190 MB","Qualità · 190 MB"),
@@ -48,20 +56,8 @@ class Options:
         self.section(general,"In WoW","In WoW")
         self.select(general,"mode","Microphone click","Clic sul microfono",
                     {"PTT":self.t("Record one phrase","Registra una frase"),"Always":self.t("Continuous listening","Ascolto continuo")})
-        fill=self.check(general,"autofill","Fill the open chat draft","Inserisci il testo nella chat aperta")
-        send_ptt=self.check(general,"ptt_auto_send","Send automatically on PTT release","Invia automaticamente al rilascio del PTT")
-        send_continuous=self.check(general,"continuous_auto_send","Send automatically when stopping continuous listening",
-                                   "Invia automaticamente quando fermi l’ascolto continuo")
-        later=self.check(general,"open_after","Open chat after hands-free recording","Apri la chat dopo la registrazione a mani libere")
-        copy=self.check(general,"autocopy","Auto-copy in clipboard-only mode","Copia automaticamente in modalità solo appunti")
-        def update_controls():
-            autofill=self.values["autofill"].get()
-            copy.state(["disabled"] if autofill else ["!disabled"])
-            send_ptt.state(["!disabled"] if autofill else ["disabled"])
-            send_continuous.state(["!disabled"] if autofill else ["disabled"])
-            later.state(["!disabled"] if autofill else ["disabled"])
-        fill.configure(command=update_controls)
-        update_controls()
+        self.check(general,"ptt_auto_send","Send automatically after a single recording","Invia automaticamente dopo una registrazione singola")
+        self.check(general,"continuous_auto_send","Send each phrase in continuous mode","Invia ogni frase in modalità continua")
         ttk.Label(general,style="Hint.TLabel",wraplength=460,text=self.t(
             "Move the microphone in WoW. To hide it, open Talking Forever in WoW’s AddOns settings.",
             "Sposta il microfono in WoW. Per nasconderlo, apri Talking Forever nelle impostazioni degli addon di WoW."
@@ -77,8 +73,6 @@ class Options:
             ttk.Label(bindings,text=text,style="Section.TLabel").grid(row=self.row,column=column,sticky="w",padx=4,pady=(0,6))
         self.row+=1
         for action in ACTIONS:
-            if action=="insert":
-                self.section(bindings,"Queue recovery","Recupero coda")
             ttk.Label(bindings,text=self.t(*ACTION_NAMES[action])).grid(row=self.row,column=0,sticky="w",padx=(0,12))
             key=tk.StringVar(value=self.cfg["key_"+action] or "—")
             self.keyvars[action]=key
@@ -100,10 +94,6 @@ class Options:
                     {i:str(i)+" ms" for i in (300,450,600,750,900,1200,1500,1800,2400)})
         self.select(adv,"floor_db","Minimum voice level","Livello voce minimo",
                     {i:str(i)+" dBFS" for i in (-65,-60,-56,-52,-48,-44,-40,-36,-32,-28,-24,-20)})
-        ttk.Label(adv,text=self.t("Names and vocabulary","Nomi e vocabolario")).grid(row=self.row,column=0,sticky="w")
-        self.values["vocabulary"]=tk.StringVar(value=self.cfg["vocabulary"])
-        ttk.Entry(adv,textvariable=self.values["vocabulary"],width=36).grid(row=self.row,column=1,sticky="ew")
-        self.row+=1
         self.section(adv,"On startup","All’avvio")
         self.check(adv,"debug","Log transcription times","Registra i tempi di trascrizione")
         self.at_start=tk.BooleanVar(value=settings.starts_with_windows())
@@ -182,6 +172,7 @@ class Options:
                 lookup={k.casefold():k for k in KEYS}
                 cfg["key_"+action]="+".join(lookup.get(p.strip().casefold(),p.strip()) for p in raw.split("+"))
                 cfg["pad_"+action]=self.padvars[action].get().replace("—","")
+            translation_model(cfg["language"],cfg["target"])
             settings.save(cfg)
             if getattr(sys,"frozen",False) and self.at_start.get()!=settings.starts_with_windows():
                 settings.startup(self.at_start.get(),sys.executable)

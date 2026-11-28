@@ -3,7 +3,7 @@
 ## Notes: Prepare a native chat draft for local voice dictation. Requires the Talking Forever desktop companion for speech.
 ## Notes-itIT: Prepara la chat per la dettatura locale. La voce richiede l'app Talking Forever per Windows.
 ## Author: Talking Forever contributors
-## Version: 0.4.1
+## Version: 1.0.0
 ## X-License: MIT
 ## SavedVariables: TalkingForeverDB
 ## Category: Chat

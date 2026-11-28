@@ -11,7 +11,7 @@ if getattr(sys, "frozen", False):
     os.environ.pop("SD_ENABLE_ASIO", None)
 import sounddevice as sd
 
-from speech import Segmenter, pieces
+from speech import Segmenter, literal
 
 def microphones():
     apis = sd.query_hostapis()
@@ -30,10 +30,8 @@ class Session:
         self.discard_quiet = None
         self.stream = self.audio = self.seg = None
         self.trigger = None
-        self.voice_until = 0
-        self.read_draft = lambda: None
-        self.origin = None
-        self.origin_deadline = 0
+        self.test_heard = False
+        self.test_preview = None
         self.ready = False
         self.drafts = deque()
         self.error = self.progress = ""
@@ -63,10 +61,11 @@ class Session:
     def start(self, trigger):
         if (not self.ready and trigger!="test") or self.stream:
             return
-        self.error = self.notice = ""
-        self.origin_deadline = self.clock() + 0.18
-        self.voice_until = 0
-        self.origin = self.read_draft() if trigger not in ("always","test") else None
+        self.notice = ""
+        if self.ready:
+            self.error = ""
+        self.test_heard = False
+        self.test_preview = None
         self.seg = Segmenter(self.cfg["pause_ms"],self.cfg["floor_db"],min_voiced=7 if trigger=="always" else 3)
         frames = queue.Queue(64)
         self.audio = frames
@@ -95,38 +94,27 @@ class Session:
     def drain(self):
         if self.audio is None:
             return
-        if self.trigger not in ("always","test") and self.origin is None and self.clock() <= self.origin_deadline:
-            self.origin = self.read_draft()
         while True:
             try:
                 frame = self.audio.get_nowait()
             except queue.Empty:
                 break
-            if self.trigger=="test":
-                if self.seg.has_voice(frame):
-                    self.voice_until=self.clock()+0.6
-                continue
             if self.discard_quiet is not None:
                 self.discard_quiet = 0 if self.seg.has_voice(frame) else self.discard_quiet + 1
                 if self.discard_quiet >= self.seg.pause:
                     self.discard_quiet = None
                 continue
-            was_quiet = not self.seg.frames
-            pcm = self.seg.feed(frame,self.trigger in ("always","phrase","deferred_hold"))
-            if self.trigger=="always" and self.seg.frames and (was_quiet or self.origin is None):
-                self.origin=self.read_draft()
+            pcm = self.seg.feed(frame,self.trigger in ("always","test"))
+            if self.trigger=="test" and (self.seg.voiced or pcm):
+                self.test_heard=True
             if pcm:
                 self.submit(pcm)
-                if self.trigger=="phrase":
-                    if self.stream: self.stop(False)
-                    return
 
     def release(self):
         if self.stream and self.release_at is None:
             self.release_at = self.clock() + 0.36
 
     def stop(self, deliver):
-        deliver = deliver and self.trigger!="test"
         self.release_at = None
         if self.stream:
             try:
@@ -147,7 +135,7 @@ class Session:
                 data=self.seg.finish()
                 if data:
                     self.submit(data)
-                elif self.pending==0:
+                elif self.pending==0 and (self.trigger!="test" or not self.test_heard):
                     self.tell("silence")
         self.trigger = self.audio = self.seg = self.discard_quiet = None
 
@@ -157,7 +145,6 @@ class Session:
             self.drain()
             if self.discard_quiet is not None or not self.seg.frames: return False
             self.seg.reset()
-            self.origin=None
             self.discard_quiet=0
         else:
             self.stop(False)
@@ -168,30 +155,38 @@ class Session:
         self.stop(False)
         self.drafts.clear()
         self.jobs.clear()
-        self.origin = None
+        self.test_heard = False
+        self.test_preview = None
         self.notice = self.error = ""
 
     def tell(self, msg):
         self.notice,self.until = msg,self.clock()+3
 
     def submit(self, pcm):
+        testing = self.trigger=="test"
+        if testing and not self.ready:
+            return
         if self.pending >= 16:
             self.tell("backlog")
             return
         job = object()
         self.jobs.add(job)
-        epoch, cfg, origin = self.epoch, self.cfg.copy(), self.origin
+        epoch, cfg = self.epoch, self.cfg.copy()
         def cancelled():
             return epoch != self.epoch
+        def preview(language,text):
+            if not cancelled():
+                self.events.put(("test_preview",epoch,(job,language,text)))
         def task():
             try:
                 start = self.clock()
-                txt = "" if cancelled() else self.engine.recognize(pcm,cfg,cancelled)
+                options = {"preview":preview} if testing else {}
+                txt = "" if cancelled() else self.engine.recognize(pcm,cfg,cancelled,**options)
                 if cfg["debug"]:
                     logging.info("Inference %.3f seconds", self.clock()-start)
-                self.events.put(("result",epoch,(job,txt,origin)))
+                self.events.put(("test_result" if testing else "result",epoch,(job,txt)))
             except Exception as exc:
-                self.events.put(("error",epoch,(job,str(exc),None)))
+                self.events.put(("error",epoch,(job,str(exc))))
         self.pool.submit(task)
 
     def update(self):
@@ -204,8 +199,12 @@ class Session:
         new = False
         while not self.events.empty():
             what,tag,data = self.events.get()
-            if what in ("result","error"):
-                job,data,origin = data
+            if what=="test_preview":
+                job,language,text = data
+                if tag==self.epoch and job in self.jobs:
+                    self.test_preview=(language,text,None,job)
+            elif what in ("result","test_result","error"):
+                job,data = data
                 if job not in self.jobs:
                     continue
                 self.jobs.remove(job)
@@ -213,16 +212,23 @@ class Session:
                     continue
                 if what=="error":
                     self.error=data
+                elif what=="test_result":
+                    if self.test_preview and self.test_preview[3] is job:
+                        language,text,_,_=self.test_preview
+                        self.test_preview=(language,text,data,job)
+                    else:
+                        self.tell("silence")
                 else:
                     if not data:
                         self.tell("silence")
                         continue
-                    chunks=pieces(data)
-                    if len(chunks)+len(self.drafts)>16:
+                    if len(self.drafts)>=16:
                         self.tell("backlog")
                     else:
-                        self.drafts.extend((s,self.clock(),origin) for s in chunks)
-                        new=True
+                        text=literal(data)
+                        if text:
+                            self.drafts.append(text)
+                            new=True
             elif what=="audio_error":
                 if tag==id(self.audio):
                     self.stop(False)
@@ -241,8 +247,8 @@ class Session:
         return new
 
     def state(self):
-        if self.trigger=="test": return "testing"
         if self.error: return "error"
+        if self.trigger=="test": return "testing"
         if not self.ready: return "loading"
         if self.trigger and (self.trigger!="always" or self.seg.frames): return "recording"
         if self.pending: return "processing"
