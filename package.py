@@ -40,7 +40,7 @@ def archive(path, entries):
 def tree(folder,prefix):
     for src in sorted(folder.rglob("*")):
         rel=src.relative_to(folder)
-        if src.is_file() and "__pycache__" not in rel.parts and src.suffix!=".pyc":
+        if rel.parts[0]!="models" and src.is_file() and "__pycache__" not in rel.parts and src.suffix!=".pyc":
             yield src,Path(prefix)/rel
 
 files=("TalkingForever.toc","Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua","Bindings.xml","Microphone.tga","MicrophoneGlyph.tga","LICENSE")

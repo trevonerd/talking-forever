@@ -1,6 +1,6 @@
 # Talking Forever 1.0.0 · CurseForge submission
 
-Use `TalkingForever-1.0.0-addon.zip` for the CurseForge file. The separate `TalkingForever-1.0.0-windows-x64.zip` contains the portable companion, models and third-party notices. Check both against the release SHA-256 list.
+Use `TalkingForever-1.0.0-addon.zip` for the CurseForge file. The separate Windows setup and portable ZIP are available from GitHub Releases. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. Check package hashes before submitting.
 
 | Field | Value |
 | --- | --- |
@@ -32,11 +32,11 @@ CurseForge's moderation policy prohibits external links that download files. Ask
 
 ### Draft for Author Support
 
-> We're preparing Talking Forever, an open-source addon for WoW: Forever 1.60.1. The CurseForge ZIP is a single addon folder containing Lua, XML, artwork and the MIT license. Voice dictation requires a separate portable Windows app. It runs speech recognition locally, reads a small on-screen signal from the addon, and uses the Windows clipboard shortcut to fill an open chat draft. It can also send the verified draft on an explicit stop or hold-to-talk release when the user enables either option. Both options default to off. Can we link to a public project or documentation page that explains how to obtain the companion? Which location on the CurseForge project is appropriate?
+> We're preparing Talking Forever, an open-source addon for WoW: Forever 1.60.1. The CurseForge ZIP is a single addon folder containing Lua, XML, artwork and the MIT license. Voice dictation requires a separate Windows companion, available as setup or portable ZIP. It downloads selected speech and translation models once, then runs recognition and translation locally. It reads a small on-screen signal from the addon and uses the Windows clipboard shortcut to fill an open chat draft. Automatic sending is off by default. Can we link to a public project or documentation page that explains how to obtain the companion? Which location on the CurseForge project is appropriate?
 
 ## Submission order
 
 1. Run the [live acceptance checks](../Validation.md#in-game-checklist), starting with a draft and manual confirmation. Review the interaction with Blizzard's addon policy and EULA before making any compatibility or approval claims. [Addon policy](https://eu.forums.blizzard.com/en/wow/t/wow-user-interface-add-on-development-policy/1642/1) · [Blizzard EULA](https://www.blizzard.com/en-us/legal/08b946df-660a-40e4-a072-1fbde65173b1/blizzard-end-user-license-agreement)
-2. Publish the companion and a matching source snapshot with build instructions to the confirmed public destination. Keep the executable, runtime, models and notices together in the Windows ZIP. Provide its SHA-256 and identify it as an unsigned portable build.
+2. Publish the companion and a matching source snapshot with build instructions to the confirmed public destination. Keep the executable, runtime and notices together in the Windows ZIP. List the setup and ZIP checksums and explain the one-time model downloads in the release notes.
 3. In the [Author Dashboard](https://authors.curseforge.com/#/projects/create/choose-game), create the World of Warcraft addon with the metadata above. Add the logo and gallery, then upload the addon ZIP as **Release** and select **Forever / 1.60.1**. [Submission guide](https://support.curseforge.com/support/solutions/articles/9000197241-creating-and-submitting-a-project)
 4. After approval, check the signed-out project page and install it through CurseForge into the Forever profile. Verify the matching companion download and complete the first-draft setup on a clean Windows profile.

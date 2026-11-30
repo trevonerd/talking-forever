@@ -3,7 +3,8 @@
 ## 1.0.0
 
 - A built-in WoW glossary gives Whisper common place names, character names and game terms automatically.
-- Choose from 100 translation targets. A single optional local model covers other pairs, while the dedicated Italian ↔ English paths remain included.
+- Choose from 100 translation targets. The companion downloads the models for your chosen speech profile and translation pair, then runs them locally.
+- The Windows companion ships as an English/Italian setup and a portable ZIP. Setup can download the default 60 MB speech model during installation.
 - First-login chat instructions point to the Windows companion. The in-game microphones appear after WoW detects the running companion, and **`/tf setup`** shows the download address again.
 - The floating microphone uses the WoW action bar frame, shows the draft destination and restores focus to a paused draft on left-click. The draft signal is tucked along the bottom edge.
 - Italian and English translation process each sentence in a spoken phrase. The optional Precision profile adds Whisper Large v3 Turbo for transcription and the dedicated translation paths.

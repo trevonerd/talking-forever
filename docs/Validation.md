@@ -2,6 +2,8 @@
 
 Verified on Windows x64 with WoW Forever client `1.60.1.71139` installed on November 28, 2026. The matching addon and companion are both version 1.0.0.
 
+The November 30 distribution refresh removes model weights from setup and the portable ZIP. The [executable report](release-1.0.0-check.json) records a run of the refreshed build. With no speech model on disk in its test profile, the companion downloaded and verified the 59,707,625-byte Balanced model before running the microphone check. The Italian-to-English model was available in the test cache.
+
 | Check | Result |
 | --- | --- |
 | Regression suite | 52 automated tests passed. Coverage includes Lua 5.1 addon behavior, the Windows clipboard, and multilingual speech and translation. Dictation tests cover opening only after processing, separate verified sends in continuous mode, appending to the same manual draft, rejection of another recipient, and overlapping speech processing. |

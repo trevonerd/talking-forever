@@ -24,11 +24,19 @@ Start-Process -FilePath .\dist\TalkingForever\TalkingForever.exe -ArgumentList '
 Get-Content .\build\verification.json
 ```
 
-Use a dedicated build and dist directory. PyInstaller refreshes its generated TalkingForever output folder. The Windows build includes the checked Base and Small Q5_1 speech models and both TC Big translation directions. The fixture generator requires installed Microsoft English and Italian desktop voices. The fixture test reads those WAVs in memory and writes its results to the named JSON file. Use synthetic recordings for reproducible tests. The verification command never opens a microphone.
+Use a dedicated build and dist directory. PyInstaller refreshes its TalkingForever output folder. A default build has no model weights. For offline development, pass `--bundle-models` or a previously verified models folder as the third positional argument. The fixture generator requires installed Microsoft English and Italian desktop voices. The verifier reads those WAVs, writes a JSON report and never opens a microphone.
 
-The verifier exercises the optional multilingual model when its files are already present in `verify-cache/m2m100-1.2b` next to the report. The normal portable build and its offline checks use the bundled speech and Italian ↔ English models.
+The verifier fetches any missing speech and Italian ↔ English models. It exercises the optional multilingual model when its files are already present in `verify-cache/m2m100-1.2b` next to the report. To test a clean first launch, use a fresh local app-data folder.
 
 Copy the complete portable folder to distribute it. Preserve the licenses and model cards. For distribution of the addon alone, archive the TalkingForever folder as the ZIP's one top-level directory, with TalkingForever.toc immediately below it. Use README.md as installation guidance and disclose the external Windows companion on the distribution page.
+
+To build the Windows setup, use [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads) and pass its command-line compiler and the verified portable folder:
+
+```powershell
+.\.venv\Scripts\python installer\build.py 'C:\Tools\Inno Setup 7\ISCC.exe' .\dist\TalkingForever .\release
+```
+
+Setup contains the same companion runtime as the portable ZIP. Both release formats exclude model weights. Setup offers the pinned Balanced model as a 60 MB download and verifies its SHA-256. The companion fetches any other models when selected and caches them under `%LOCALAPPDATA%\TalkingForever\models`. The setup and portable executable are unsigned.
 
 ## Release roadmap
 

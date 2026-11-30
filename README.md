@@ -15,10 +15,12 @@ Talking Forever lets you dictate into the native **World of Warcraft: Forever** 
 
 This guide covers the matching **Talking Forever 1.0.0 addon and Windows companion**. Talking Forever targets **World of Warcraft: Forever 1.60.1** on Windows x64, build **1.60.1.71139**, product `wowf`, interface `16001`.
 
-1. Open the [1.0.0 release](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.0) and download **Source code (zip)**. Copy the `TalkingForever` addon folder from the archive into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
-2. Download `TalkingForever-1.0.0-windows-x64.zip` from the same release and extract it to its own folder outside the game directory. Keep the full folder together and launch `TalkingForever.exe`. The portable download includes Balanced and Quality recognition and dedicated English ↔ Italian translation. Other translation pairs may require a one-time 1.26 GB model download.
+1. Open the [1.0.0 release](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.0) and use the addon source link in the release notes. Copy the `TalkingForever` addon folder from the archive into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
+2. Choose the **Windows setup** (about 68 MB) or the **portable ZIP** (about 81 MB) from the same release. Setup opens in English with an Italian option, installs for your Windows account and adds the companion to Start. For the ZIP, extract the full folder outside the game directory and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate 60 MB download. If you skip it or use the ZIP, the companion downloads your speech model when you first open it.
 3. Enable **Talking Forever** in the WoW AddOns list. With the companion running, bring WoW to the foreground and wait for the in-game confirmation. Type **`/tf setup`** to see the companion download address again. Start dictation outside combat. A short pause ends a phrase in continuous mode. You can continue speaking during translation.
 4. With automatic sending off, review the draft and press **Enter**. When automatic sending is on in continuous mode, each phrase is sent as its own message. Left-click the minimap microphone for addon settings. The floating microphone is part of the WoW interface and starts listening on left-click. Right-click either microphone to choose the automatic chat destination.
+
+Speech profiles download once when selected. The dedicated Italian ↔ English translation models are about **238 MB per direction**. Many other translation pairs share a **1.26 GB** model. Once your chosen models are on disk, the companion transcribes and translates offline. [Model sizes and options](docs/UserGuide.md#speech-and-privacy)
 
 ## Controls
 
@@ -38,4 +40,4 @@ Speech recognition and translation run on the PC. When the text is ready, the co
 
 The `TalkingForever/` directory contains the installable Lua addon. `companion/` contains the Python desktop app, and `tests/` covers speech, Windows integration and addon behavior. Build and test instructions are in the [development guide](docs/Development.md). See the [validation notes](docs/Validation.md) for coverage and the [contributing guide](CONTRIBUTING.md) for reporting issues.
 
-Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https://github.com/trevonerd) for [Trevisoft](https://trevisoft.dev). Original code is distributed under the [MIT License](LICENSE). Bundled libraries and model weights have their own [licenses and attribution](THIRD-PARTY.md).
+Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https://github.com/trevonerd) for [Trevisoft](https://trevisoft.dev). Original code is distributed under the [MIT License](LICENSE). Libraries and downloadable models have their own [licenses and attribution](THIRD-PARTY.md).

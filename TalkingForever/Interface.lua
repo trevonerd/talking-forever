@@ -6,7 +6,8 @@ local companionURL = "https://github.com/trevonerd/talking-forever"
 local welcomeShown
 
 local function showSetup(intro)
-    local steps="Download the Windows companion from Releases, extract the ZIP, and run TalkingForever.exe.\n" .. companionURL
+    local steps="Get the Windows companion from Releases as a setup or portable ZIP. " ..
+        "The companion downloads voice models as needed.\n" .. companionURL
     TF.notice(intro and intro .. "\n" .. steps or steps)
 end
 

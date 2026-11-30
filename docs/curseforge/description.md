@@ -13,13 +13,13 @@ Hold your talk key, speak and release it to fill a draft in native **World of Wa
 ## Set up your first draft
 
 1. Install and enable **Talking Forever** for your Forever client. For a manual install, extract the addon ZIP into `_forever_/Interface/AddOns/` so `TalkingForever.toc` is inside the `TalkingForever` folder.
-2. Type **`/tf setup`** in WoW for the companion download address. Extract the matching Windows companion ZIP to its own folder. Keep `TalkingForever.exe`, `_internal`, and `models` together. Launch the EXE and use **Test microphone** to see a transcript and, when enabled, a translation in the companion. When you return to WoW, the addon reveals the two microphones after it detects the running companion.
+2. Type **`/tf setup`** in WoW for the companion download address. Run the Windows setup (about **68 MB**) or extract the full portable ZIP (about **81 MB**) outside AddOns and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate **60 MB** download. With the ZIP, the companion fetches it when you first open the app. Use **Test microphone** to check your transcript and any selected translation. The in-game microphones appear after WoW detects the running companion.
 3. In WoW outside combat, hold **Mouse4**, speak a short phrase, and release. The companion opens or fills the native chat when the text is ready. Check the text and destination before pressing **Enter**.
 4. For continuous listening, press **Ctrl+Space** or click the floating microphone. Pause briefly between phrases. **Ctrl+Shift+M** cancels the current phrase. Edit keyboard, mouse, and controller shortcuts in the companion.
 
 ## Optional translation
 
-Under **Settings → Speech**, choose the language you speak and the language you want to appear in chat. You can also leave translation off for dictation in the original language. Dedicated English ↔ Italian translation is included. Other pairs may require a one-time 1.26 GB download, after which translation runs on your PC. The companion interface is available in English and Italian.
+Under **Settings → Speech**, choose your spoken language and optional translation target. The dedicated English ↔ Italian models download about **238 MB per direction**. Many other pairs share one **1.26 GB** model. The companion only fetches the models you select and uses them offline once downloaded. The setup and companion interface are available in English and Italian.
 
 ## Audio and chat
 

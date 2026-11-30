@@ -25,9 +25,9 @@
       "text": "The party is ready. Meet me at the dungeon entrance.",
       "audio_seconds": 4.355,
       "segments": 2,
-      "prepare_s": 0.1,
-      "elapsed_s": 1.093,
-      "cpu_s": 4.344
+      "prepare_s": 0.105,
+      "elapsed_s": 1.118,
+      "cpu_s": 4.297
     },
     {
       "fixture": "it-IT",
@@ -38,8 +38,8 @@
       "audio_seconds": 5.215,
       "segments": 2,
       "prepare_s": 0.0,
-      "elapsed_s": 1.052,
-      "cpu_s": 4.156
+      "elapsed_s": 1.093,
+      "cpu_s": 4.328
     },
     {
       "fixture": "en-US",
@@ -50,8 +50,8 @@
       "audio_seconds": 4.355,
       "segments": 2,
       "prepare_s": 0.0,
-      "elapsed_s": 2.017,
-      "cpu_s": 7.938
+      "elapsed_s": 2.039,
+      "cpu_s": 8.094
     },
     {
       "fixture": "it-IT",
@@ -61,9 +61,9 @@
       "text": "The group is ready. I'll meet you in front of the castle door.",
       "audio_seconds": 5.215,
       "segments": 2,
-      "prepare_s": 0.383,
-      "elapsed_s": 1.179,
-      "cpu_s": 5.547
+      "prepare_s": 0.447,
+      "elapsed_s": 1.27,
+      "cpu_s": 5.953
     },
     {
       "fixture": "en-US",
@@ -73,9 +73,9 @@
       "text": "Il gruppo è pronto. Ci vediamo all'ingresso del dungeon.",
       "audio_seconds": 4.355,
       "segments": 2,
-      "prepare_s": 0.443,
-      "elapsed_s": 1.154,
-      "cpu_s": 5.516
+      "prepare_s": 0.463,
+      "elapsed_s": 1.27,
+      "cpu_s": 5.812
     },
     {
       "fixture": "en-US",
@@ -85,9 +85,9 @@
       "text": "The party is ready. Meet me at the dungeon entrance.",
       "audio_seconds": 4.355,
       "segments": 2,
-      "prepare_s": 0.208,
-      "elapsed_s": 0.066,
-      "cpu_s": 0.047
+      "prepare_s": 0.21,
+      "elapsed_s": 9.454,
+      "cpu_s": 9.219
     },
     {
       "fixture": "en-US",
@@ -98,8 +98,8 @@
       "audio_seconds": 4.355,
       "segments": 2,
       "prepare_s": 0.0,
-      "elapsed_s": 0.032,
-      "cpu_s": 0.047
+      "elapsed_s": 0.042,
+      "cpu_s": 0.016
     }
   ],
   "wow_glossary": {
@@ -131,6 +131,6 @@
     }
   ],
   "early_release_italian": "Il gruppo è pronto. Ci vediamo davanti alla porta del castello.",
-  "peak_working_set_MiB": 3152.1,
+  "peak_working_set_MiB": 4075.4,
   "ok": true
 }

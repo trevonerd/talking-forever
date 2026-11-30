@@ -45,8 +45,8 @@ class Options:
         self.select(general,"target","Translate to","Traduci in",{
             "off":self.t("Off · transcription only","Disattivata · solo dettatura"), **names_by_language(TRANSLATION_LANGUAGES)})
         ttk.Label(general,style="Hint.TLabel",wraplength=460,text=self.t(
-            "Other translation pairs may need a one-time 1.26 GB model download. Translation runs on your PC.",
-            "Altre combinazioni possono richiedere un download di 1,26 GB. La traduzione avviene sul PC."
+            "Models download once and run on your PC. Italian ↔ English uses 238 MB per direction. Many other pairs share a 1.26 GB model.",
+            "Scarichi i modelli una volta e poi li usi sul PC. Italiano ↔ inglese richiede 238 MB per direzione. Molte altre coppie usano un modello comune da 1,26 GB."
         )).grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(2,4))
         self.row+=1
         self.select(general,"profile","Recognition model","Modello vocale",{

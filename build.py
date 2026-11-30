@@ -1,16 +1,20 @@
-"""Build a portable Windows x64 folder with a hash-verified multilingual base model."""
+"""Build a portable Windows x64 folder. Model weights are optional for offline development."""
+import argparse
 from pathlib import Path
-import os
 import shutil
-import site
 import subprocess
 import sys
 
 project = Path(__file__).resolve().parent
-build = Path(sys.argv[1]).resolve()
-dist = Path(sys.argv[2]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("build", type=Path)
+parser.add_argument("dist", type=Path)
+parser.add_argument("seed", type=Path, nargs="?", help="Use this model folder for an offline build")
+parser.add_argument("--bundle-models", action="store_true", help="Include the offline verification models")
+options = parser.parse_args()
+build = options.build.resolve()
+dist = options.dist.resolve()
 sys.path.insert(0,str(project/"companion"))
-from speech import Engine
 from gamepads import library_path
 version_file=project/"companion"/"windows_version.txt"
 args = [sys.executable,"-m","PyInstaller","--noconfirm","--windowed","--onedir","--noupx",
@@ -28,19 +32,19 @@ args = [sys.executable,"-m","PyInstaller","--noconfirm","--windowed","--onedir",
 build.mkdir(parents=True,exist_ok=True)
 subprocess.run(args+[str(project/"companion"/"app.py")],check=True,cwd=build)
 out=dist/"TalkingForever"
-models=out/"models"
-models.mkdir(exist_ok=True)
-# Reuse previously verified model weights when rebuilding a portable release.
-seed=Path(sys.argv[3]).resolve() if len(sys.argv)>3 else models
-e=Engine(seed,models)
-for profile,lang,target in (("Balanced","en","it"),("Quality","it","en")):
-    e.prepare({"profile":profile,"backend":"CPU","language":lang,"target":target},lambda *args:None)
-from speech import PROFILES,TRANSLATORS
-for name in [f"ggml-{PROFILES[p][0]}.bin" for p in ("Balanced","Quality")]+[
-        "big-"+pair+"/"+f for pair,spec in TRANSLATORS.items() for f in spec["files"]]:
-    if not (models/name).exists():
-        (models/name).parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(seed/name,models/name)
+if options.bundle_models or options.seed:
+    from speech import Engine,PROFILES,TRANSLATORS
+    models=out/"models"
+    models.mkdir(exist_ok=True)
+    seed=options.seed.resolve() if options.seed else models
+    e=Engine(seed,models)
+    for profile,lang,target in (("Balanced","en","it"),("Quality","it","en")):
+        e.prepare({"profile":profile,"backend":"CPU","language":lang,"target":target},lambda *args:None)
+    for name in [f"ggml-{PROFILES[p][0]}.bin" for p in ("Balanced","Quality")]+[
+            "big-"+pair+"/"+f for pair,spec in TRANSLATORS.items() for f in spec["files"]]:
+        if not (models/name).exists():
+            (models/name).parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(seed/name,models/name)
 from prepare_vulkan import install
 install(out,build)
 for filepath in (project/"LICENSE",project/"THIRD-PARTY.md",project/"README.md"):
