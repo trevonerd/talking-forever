@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- The companion checks GitHub at startup and predownloads newer Windows setups. Open the verified setup from the dashboard or tray, or check manually in Settings.
+
 ## 1.0.1
 
 - The floating microphone and its status light hide while the world map is open. The microphone returns to its saved position when the map closes.

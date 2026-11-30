@@ -1,4 +1,8 @@
-# Release validation · 1.0.1
+# Release validation · 1.0.2
+
+The update tests cover numeric version comparison, reuse of a verified download, rejection of invalid origins and checksums, cleanup of partial files, and a second checksum check before opening setup. The [packaged companion report](release-1.0.2-check.json) verifies the manual check in Advanced settings and that opening setup requires an explicit click.
+
+## Release validation · 1.0.1
 
 The 54-test regression suite covers hiding the floating microphone and its status signal while the world map is open, restoring it afterward, and retaining the user's visibility preference. The WIM checks use the interface of WIM 3.19.10 and simulate character whisper focus, sending, reopening the same recipient, and switching recipients. The [executable report](release-1.0.1-check.json) covers 12 Tauren fixtures with Balanced and Quality, including a single-word recording, automatic language detection, and both Italian ↔ English translation directions.
 

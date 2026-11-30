@@ -59,6 +59,7 @@ def run(model_dir, fixture_dir, report):
     from options import Options
     from gamepads import Pads
     from app import App
+    from updates import SetupUpdate
     from unittest.mock import patch
     import sounddevice as sd
     out={}
@@ -71,6 +72,7 @@ def run(model_dir, fixture_dir, report):
                 options=Options(app)
                 options.win.withdraw()
                 out["settings_tabs"]=len(options.tabs.tabs())
+                assert options.update_check.cget("text")=="Check for updates"
                 out["ptt_auto_send_default_off"]=not options.values["ptt_auto_send"].get()
                 out["continuous_auto_send_default_off"]=not options.values["continuous_auto_send"].get()
                 assert out["ptt_auto_send_default_off"] and out["continuous_auto_send_default_off"]
@@ -133,6 +135,26 @@ def run(model_dir, fixture_dir, report):
                     options=app.dialog
                     assert options.tabs.tab(0,"text")=="Voce"
                     assert options.values["ui"].get()=="Italiano"
+                    assert options.update_check.cget("text")=="Controlla aggiornamenti"
+                    candidate=SetupUpdate("9.8.7",Path(folder)/"setup.exe",2,"dummy")
+                    with (patch("app.download_update",return_value=candidate) as check,
+                          patch.object(app.tray,"notify"),patch.object(app,"close") as close,
+                          patch("updates.SetupUpdate.launch") as launch):
+                        options.update_check.invoke()
+                        until=time.monotonic()+3
+                        while not app.update and time.monotonic()<until:
+                            root.update()
+                            time.sleep(.01)
+                        check.assert_called_once()
+                        assert app.update==candidate and "9.8.7" in app.update_label.cget("text")
+                        assert options.update_install.winfo_manager() and app.update_row.winfo_manager()
+                        launch.assert_not_called()
+                        options.update_install.invoke()
+                        launch.assert_called_once()
+                        close.assert_called_once()
+                    app.update=None
+                    app.render_updates()
+                    out["update_check_and_explicit_launch"]=True
                     options.values["ui"].set("English")
                     options.apply()
                     assert settings.load()[0]["ui"]=="en" and app.manual.cget("text")=="Test microphone"

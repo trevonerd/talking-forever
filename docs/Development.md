@@ -38,6 +38,8 @@ To build the Windows setup, use [Inno Setup 7](https://jrsoftware.org/inno-setup
 
 Setup contains the same companion runtime as the portable ZIP. Both release formats exclude model weights. Setup offers the pinned Balanced model as a 60 MB download and verifies its SHA-256. The companion fetches any other models when selected and caches them under `%LOCALAPPDATA%\TalkingForever\models`. The setup and portable executable are unsigned.
 
+The updater reads the repository's latest stable GitHub release. For each release, upload `TalkingForever-<version>-setup-windows-x64.exe` before marking it latest. The updater requires an exact asset URL, size and SHA-256 from the GitHub release API, and rechecks the file before opening it through Windows.
+
 ## Release roadmap
 
 The first build includes core dictation, clipboard recovery, the native channel chooser, local translation and automated regression coverage. The remaining release gate is the live checklist in Validation.md. Collect results on physical Xbox, DualSense, DualShock and Switch Pro devices, including concurrent use with WoW and optional controller addons. Measure in-game frame times in comparable sessions. After live validation, compare CPU and Vulkan frame-time impact while gaming and evaluate Steam Deck/Linux foreground, tray and clipboard backends. Additional translation pairs require a pinned model, suitable license, tokenizer and bilingual fixture tests.

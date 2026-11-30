@@ -1,6 +1,6 @@
-# Talking Forever 1.0.1 · CurseForge submission
+# Talking Forever 1.0.2 · CurseForge submission
 
-Use `TalkingForever-1.0.1-addon.zip` for the CurseForge file. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. Check the package hashes before submitting. [GitHub Releases](https://github.com/trevonerd/talking-forever/releases/latest)
+Use `TalkingForever-1.0.2-addon.zip` for the CurseForge file. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. The companion checks for newer setups at launch. Check the package hashes before submitting. [GitHub Releases](https://github.com/trevonerd/talking-forever/releases/latest)
 
 | Field | Value |
 | --- | --- |
@@ -13,7 +13,7 @@ Use `TalkingForever-1.0.1-addon.zip` for the CurseForge file. Setup offers the d
 | Summary | Dictate and translate WoW Forever chat on your Windows PC. |
 | Description | [Copy the English project description](description.md) |
 | Project avatar | [400 × 400 PNG](avatar.png) |
-| File display name | Talking Forever 1.0.1 · Forever |
+| File display name | Talking Forever 1.0.2 · Forever |
 | File type | Release after the in-game check and distribution review |
 | File changelog | [Copy the file changelog](file-changelog.md) |
 

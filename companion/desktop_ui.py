@@ -1,5 +1,4 @@
 """Desktop layout and palette shared by the main window and settings."""
-import re
 import sys
 import webbrowser
 import tkinter as tk
@@ -10,6 +9,7 @@ from tkinter import ttk
 from PIL import Image, ImageOps, ImageTk
 from platform_win import (ACTION_NAMES, VOICE_ACTIONS, api, kernel, client_to_screen, foreground,
                           get_client_rect, get_parent, get_style, set_dpi, set_style, set_window_pos)
+from updates import VERSION
 
 BG="#101b1e"
 PANEL="#17282c"
@@ -201,6 +201,12 @@ def build_window(app):
     app.mic_test=MicrophonePreview(body,t)
     app.rule=ttk.Separator(body)
     app.rule.pack(fill="x")
+    app.update_row=ttk.Frame(body)
+    app.update_label=ttk.Label(app.update_row,style="Section.TLabel")
+    app.update_label.pack(side="left")
+    app.update_button=ttk.Button(app.update_row,text=t("Install update","Installa aggiornamento"),
+                                  command=app.install_update)
+    app.update_button.pack(side="right")
     heading=ttk.Frame(body)
     heading.pack(fill="x",pady=(12,4))
     ttk.Label(heading,text=t("In-game shortcuts","Scorciatoie in gioco"),style="Section.TLabel").pack(side="left")
@@ -234,9 +240,7 @@ def build_window(app):
     link(" (trevonerd)","https://github.com/trevonerd")
     ttk.Label(credits,text=t(" for "," per "),style="Credit.TLabel").pack(side="left")
     link("Trevisoft","https://trevisoft.dev")
-    metadata=(assets/"windows_version.txt").read_text(encoding="utf-8")
-    version=re.search(r"StringStruct\('ProductVersion', '([^']+)'\)",metadata)[1]
-    app.version_label=ttk.Label(footer,text=f"v{version}",style="Credit.TLabel")
+    app.version_label=ttk.Label(footer,text=f"v{VERSION}",style="Credit.TLabel")
     app.version_label.pack(side="left",padx=(14,0))
     ttk.Button(footer,text=t("Settings","Impostazioni"),command=app.options).pack(side="left",expand=True,anchor="e",padx=(8,6))
     ttk.Button(footer,text=t("Quit","Esci"),style="Link.TButton",command=app.close).pack(side="right")

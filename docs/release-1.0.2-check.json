@@ -1,0 +1,223 @@
+{
+  "settings_tabs": 3,
+  "ptt_auto_send_default_off": true,
+  "continuous_auto_send_default_off": true,
+  "companion_version": "1.0.2",
+  "microphone_test": {
+    "source": "it",
+    "original": "Ci vediamo davanti alla porta del Castello.",
+    "translation": "I'll meet you in front of the castle door.",
+    "game_drafts": 0,
+    "compact_after_stop": true
+  },
+  "update_check_and_explicit_launch": true,
+  "live_language_switch": true,
+  "tray_started_idle": true,
+  "sdl_initialized": true,
+  "connected_pads": 0,
+  "input_endpoints": 54,
+  "vulkan_device_available": true,
+  "readings": [
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.102,
+      "elapsed_s": 1.307,
+      "cpu_s": 5.094
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "off",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto. Ci vediamo davanti alla porta del Castello.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 1.286,
+      "cpu_s": 5.125
+    },
+    {
+      "fixture": "en-US",
+      "language": "auto",
+      "target": "off",
+      "backend": "CPU",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 2.117,
+      "cpu_s": 8.281
+    },
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "en",
+      "backend": "CPU",
+      "text": "The group is ready. I'll meet you in front of the castle door.",
+      "audio_seconds": 5.215,
+      "segments": 2,
+      "prepare_s": 0.354,
+      "elapsed_s": 1.428,
+      "cpu_s": 6.469
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "it",
+      "backend": "CPU",
+      "text": "Il gruppo è pronto. Ci vediamo all'ingresso del Dungeon.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.375,
+      "elapsed_s": 1.401,
+      "cpu_s": 6.297
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.193,
+      "elapsed_s": 0.084,
+      "cpu_s": 0.078
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "off",
+      "backend": "Auto",
+      "text": "The party is ready. Meet me at the Dungeon entrance.",
+      "audio_seconds": 4.355,
+      "segments": 2,
+      "prepare_s": 0.0,
+      "elapsed_s": 0.054,
+      "cpu_s": 0.047
+    }
+  ],
+  "wow_glossary": {
+    "en": "Orgrimmar.",
+    "it": "Ci vediamo a Orgrimmar davanti alla banca."
+  },
+  "tauren_glossary": [
+    {
+      "fixture": "tauren-en.wav",
+      "profile": "Balanced",
+      "language": "en",
+      "target": "off",
+      "text": "The Tauren shaman is ready."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Balanced",
+      "language": "it",
+      "target": "off",
+      "text": "Il druido Tauren ci aspetta."
+    },
+    {
+      "fixture": "tauren-it-short.wav",
+      "profile": "Balanced",
+      "language": "it",
+      "target": "off",
+      "text": "Tauren."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Balanced",
+      "language": "auto",
+      "target": "off",
+      "text": "Il Druido Tauren ci aspetta."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Balanced",
+      "language": "it",
+      "target": "en",
+      "text": "Druid Tauren awaits us."
+    },
+    {
+      "fixture": "tauren-en.wav",
+      "profile": "Balanced",
+      "language": "en",
+      "target": "it",
+      "text": "Lo sciamano Tauren è pronto."
+    },
+    {
+      "fixture": "tauren-en.wav",
+      "profile": "Quality",
+      "language": "en",
+      "target": "off",
+      "text": "The Tauren shaman is ready."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Quality",
+      "language": "it",
+      "target": "off",
+      "text": "Il druido Tauren ci aspetta."
+    },
+    {
+      "fixture": "tauren-it-short.wav",
+      "profile": "Quality",
+      "language": "it",
+      "target": "off",
+      "text": "Tauren."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Quality",
+      "language": "auto",
+      "target": "off",
+      "text": "Druido Tauren ci aspetta."
+    },
+    {
+      "fixture": "tauren-it.wav",
+      "profile": "Quality",
+      "language": "it",
+      "target": "en",
+      "text": "Druid Tauren awaits us."
+    },
+    {
+      "fixture": "tauren-en.wav",
+      "profile": "Quality",
+      "language": "en",
+      "target": "it",
+      "text": "Lo sciamano Tauren è pronto."
+    }
+  ],
+  "multi_sentence_translations": [
+    "Can you give me a hand? I'm out of mana.",
+    "Puoi aiutarmi? Non ho più mana."
+  ],
+  "multilingual_fixture_results": [
+    {
+      "fixture": "it-IT",
+      "language": "it",
+      "target": "es",
+      "text": "El grupo está listo. Nos vemos en la puerta del castillo."
+    },
+    {
+      "fixture": "it-IT",
+      "language": "auto",
+      "target": "fr",
+      "text": "Le groupe est prêt. On se voit devant la porte du château."
+    },
+    {
+      "fixture": "en-US",
+      "language": "en",
+      "target": "de",
+      "text": "Die Party ist bereit. Treffen Sie uns am Eingang des Dungeons."
+    }
+  ],
+  "early_release_italian": "Il gruppo è pronto. Ci vediamo davanti alla porta del castello.",
+  "peak_working_set_MiB": 3223.0,
+  "ok": true
+}

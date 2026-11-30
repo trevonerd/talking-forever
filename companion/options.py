@@ -99,11 +99,32 @@ class Options:
         self.at_start=tk.BooleanVar(value=settings.starts_with_windows())
         ttk.Checkbutton(adv,text=self.t("Start in tray at Windows sign-in","Avvia nell’area di notifica all’accesso"),
                         variable=self.at_start,state="normal" if getattr(sys,"frozen",False) else "disabled").grid(row=self.row,column=0,columnspan=2,sticky="w")
+        self.row+=1
+        self.section(adv,"Updates","Aggiornamenti")
+        self.update_label=ttk.Label(adv,style="Hint.TLabel")
+        self.update_label.grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(0,6))
+        update_actions=ttk.Frame(adv)
+        update_actions.grid(row=self.row+1,column=0,columnspan=2,sticky="w")
+        self.update_check=ttk.Button(update_actions,text=self.t("Check for updates","Controlla aggiornamenti"),
+                                    command=app.check_updates)
+        self.update_check.pack(side="left")
+        self.update_install=ttk.Button(update_actions,text=self.t("Install update","Installa aggiornamento"),
+                                      command=app.install_update)
+        self.render_updates()
         actions=ttk.Frame(self.win,padding=(12,0,12,12))
         actions.pack(fill="x")
         ttk.Button(actions,text=self.t("Save","Salva"),style="Accent.TButton",command=self.apply).pack(side="right")
         ttk.Button(actions,text=self.t("Cancel","Annulla"),command=self.close).pack(side="right",padx=5)
         self.win.bind("<Escape>",lambda e:self.close())
+
+    def render_updates(self):
+        self.update_label.configure(text=self.app.update_message())
+        checking=self.app.update_state=="checking"
+        self.update_check.configure(state="disabled" if checking else "normal")
+        if self.app.update and not checking:
+            self.update_install.pack(side="left",padx=(6,0))
+        else:
+            self.update_install.pack_forget()
 
     def section(self,parent,en,it):
         ttk.Label(parent,text=self.t(en,it),style="Section.TLabel").grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(12,4))

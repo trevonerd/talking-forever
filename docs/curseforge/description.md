@@ -2,7 +2,7 @@
 
 Hold your talk key, speak and release it to fill a draft in native **World of Warcraft: Forever** chat. Keep the text in the language you spoke or translate it before it reaches chat. Review the draft and press **Enter** to send it.
 
-**For WoW Forever 1.60.1. Requires the separate Talking Forever 1.0.1 Windows x64 companion.**
+**For WoW Forever 1.60.1. Requires the separate Talking Forever 1.0.2 Windows x64 companion.**
 
 ## What the addon adds
 

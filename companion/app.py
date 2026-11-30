@@ -8,6 +8,7 @@ if sys.stdout is None:
     sys.stdout = open(os.devnull, "w", encoding="utf8")
 
 import ctypes as C
+from http.client import HTTPException
 import json
 import logging
 from pathlib import Path
@@ -27,6 +28,7 @@ from speech import Engine, PROFILES, translation_language
 from delivery import (read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix,
                       confirm_companion, request_chat, opening_key, move_to_end, submit_draft)
 from platform_win import foreground
+from updates import VERSION, download_update
 
 ROOT = Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().parent
 STATES = {
@@ -56,6 +58,9 @@ class App:
         self.cfg, repaired=preferences or settings.load()
         self.fg, self.inputs = Foreground(),Inputs()
         self.events=queue.SimpleQueue()
+        self.update=None
+        self.update_state=""
+        self.update_timer=None
         self.session=Session(self.cfg,Engine(model_dir or ROOT/"models",settings.HOME/"models"))
         self.prev={}
         self.pad_previous=set()
@@ -87,6 +92,8 @@ class App:
             pystray.MenuItem(lambda item:self.t("Open","Apri"),lambda:self.events.put("show"),default=True),
             pystray.MenuItem(lambda item:self.t("Mute and discard","Silenzia e scarta"),lambda:self.events.put("mute")),
             pystray.MenuItem(lambda item:self.t("Settings","Impostazioni"),lambda:self.events.put("settings")),
+            pystray.MenuItem(lambda item:self.t("Install update","Installa aggiornamento"),
+                            lambda:self.events.put("install_update"),visible=lambda item:self.update is not None),
             pystray.MenuItem(lambda item:self.t("Exit","Esci"),lambda:self.events.put("quit")))
         self.tray=pystray.Icon("TalkingForever",mic_image(STATES["idle"][2]),"Talking Forever",menu)
         self.tray.run_detached()
@@ -103,7 +110,67 @@ class App:
         build_window(self)
         self.last_view=None
         self.tray.update_menu()
+        self.render_updates()
         self.render()
+
+    def check_updates(self):
+        if self.update_state=="checking":
+            return
+        if self.update_timer:
+            self.root.after_cancel(self.update_timer)
+            self.update_timer=None
+        self.update_state="checking"
+        self.render_updates()
+
+        def work():
+            try:
+                setup=download_update(VERSION,settings.HOME/"updates")
+            except (OSError,ValueError,TypeError,KeyError,HTTPException) as exc:
+                logging.info("Update check failed: %s",type(exc).__name__)
+                self.events.put((None,"failed"))
+            else:
+                self.events.put((setup,"current"))
+        threading.Thread(target=work,name="updates",daemon=True).start()
+
+    def update_message(self):
+        if self.update_state=="checking":
+            return self.t("Checking for updates…","Ricerca aggiornamenti…")
+        if self.update:
+            return self.t("Update ready","Aggiornamento pronto")+f" · v{self.update.version}"
+        if self.update_state=="failed":
+            return self.t("Could not check GitHub. Try again.","Impossibile controllare GitHub. Riprova.")
+        if self.update_state=="current":
+            return self.t("You’re up to date.","Hai già l’ultima versione.")
+        return f"v{VERSION}"
+
+    def render_updates(self):
+        if self.update:
+            self.update_label.configure(text=self.t("Update ready","Aggiornamento pronto")+f" · v{self.update.version}")
+            self.update_button.configure(state="disabled" if self.update_state=="checking" else "normal")
+            self.update_row.pack(fill="x",after=self.rule,pady=(10,0))
+        else:
+            self.update_row.pack_forget()
+        if self.dialog:
+            self.dialog.render_updates()
+
+    def install_update(self):
+        if not self.update or self.update_state=="checking":
+            return False
+        if self.session.stream or self.session.pending:
+            self.flash(self.t("Finish dictating before opening setup.","Termina la dettatura prima di aprire il setup."))
+            return False
+        try:
+            self.update.launch()
+        except ValueError:
+            self.update=None
+            self.tray.update_menu()
+            self.check_updates()
+            return False
+        except OSError:
+            self.flash(self.t("Could not open setup.","Impossibile aprire il setup."))
+            return False
+        self.close()
+        return True
 
     def flash(self,text):
         self.info,self.info_until=text,time.monotonic()+5
@@ -318,6 +385,17 @@ class App:
                 if action=="show": self.root.deiconify()
                 if action=="mute": self.mute()
                 if action=="settings": self.options()
+                if action=="install_update" and self.install_update(): return
+                if isinstance(action,tuple):
+                    setup,self.update_state=action
+                    previous=self.update
+                    if self.update_state!="failed": self.update=setup
+                    self.update_timer=self.root.after(6*60*60*1000,self.check_updates)
+                    self.render_updates()
+                    self.tray.update_menu()
+                    if setup and setup!=previous and self.tray.visible and self.tray.HAS_NOTIFICATION:
+                        try: self.tray.notify(self.update_message(),"Talking Forever")
+                        except OSError: pass
             game=self.fg.check()
             states,pads,lost=self.inputs.poll(self.cfg)
             if (self.was_game and not game and self.source!="desktop") or lost:
@@ -538,6 +616,7 @@ def main():
     if app.cfg["debug"]:
         settings.HOME.mkdir(exist_ok=True,parents=True)
         logging.basicConfig(filename=settings.HOME/"timings.log",level=logging.INFO)
+    root.after(0,app.check_updates)
     root.mainloop()
 
 if __name__=="__main__":

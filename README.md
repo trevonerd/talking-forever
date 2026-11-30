@@ -13,7 +13,7 @@ Talking Forever lets you dictate into **World of Warcraft: Forever** chat. Hold 
 
 ## Install
 
-This guide covers the matching **Talking Forever 1.0.1 addon and Windows companion**. Talking Forever targets **World of Warcraft: Forever 1.60.1** on Windows x64, build **1.60.1.71139**, product `wowf`, interface `16001`.
+This guide covers the matching **Talking Forever 1.0.2 addon and Windows companion**. Talking Forever targets **World of Warcraft: Forever 1.60.1** on Windows x64, build **1.60.1.71139**, product `wowf`, interface `16001`.
 
 1. Open the [latest release](https://github.com/trevonerd/talking-forever/releases/latest) and download the addon ZIP. Copy the `TalkingForever` addon folder from the archive into `_forever_/Interface/AddOns/`. The final path must be `TalkingForever/TalkingForever.toc` directly under `AddOns`.
 2. Choose the **Windows setup** (about 68 MB) or the **portable ZIP** (about 81 MB) from the same release. Setup opens in English with an Italian option, installs for your Windows account and adds the companion to Start. For the ZIP, extract the full folder outside the game directory and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate 60 MB download. If you skip it or use the ZIP, the companion downloads your speech model when you first open it.
@@ -21,6 +21,8 @@ This guide covers the matching **Talking Forever 1.0.1 addon and Windows compani
 4. With automatic sending off, review the draft and press **Enter**. When automatic sending is on in continuous mode, each phrase is sent as its own message. Left-click the minimap microphone for addon settings. The floating microphone is part of the WoW interface and starts listening on left-click. Right-click either microphone to choose the automatic chat destination.
 
 Speech profiles download once when selected. The dedicated Italian ↔ English translation models are about **238 MB per direction**. Many other translation pairs share a **1.26 GB** model. Once your chosen models are on disk, the companion transcribes and translates offline. [Model sizes and options](docs/UserGuide.md#speech-and-privacy)
+
+The companion checks GitHub when it starts and downloads newer Windows setups in the background. Click **Install update** when the setup is ready or check manually under **Settings → Advanced → Updates**. Update the WoW addon from the matching addon ZIP.
 
 ## Controls
 
