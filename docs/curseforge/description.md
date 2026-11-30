@@ -2,12 +2,13 @@
 
 Hold your talk key, speak and release it to fill a draft in native **World of Warcraft: Forever** chat. Keep the text in the language you spoke or translate it before it reaches chat. Review the draft and press **Enter** to send it.
 
-**For WoW Forever 1.60.1. Requires the separate Talking Forever 1.0.0 Windows x64 companion.**
+**For WoW Forever 1.60.1. Requires the separate Talking Forever 1.0.1 Windows x64 companion.**
 
 ## What the addon adds
 
-- A movable in-game microphone and a minimap button. Open settings with **`/tf`** or a left-click on the minimap microphone.
+- A movable in-game microphone and a minimap button. The floating microphone hides when you open the world map. Open settings with **`/tf`** or a left-click on the minimap microphone.
 - A destination menu. Right-click either microphone to choose where newly opened drafts go. For a whisper, open the intended recipient first.
+- Optional WIM support for character whispers. Click the typing box for the intended recipient before dictating.
 - Draft verification that lets the companion add phrases in order to the same native chat input.
 
 ## Set up your first draft

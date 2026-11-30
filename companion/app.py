@@ -368,8 +368,11 @@ class App:
         receipt=self.send_receipt
         state=read_badge(receipt.hwnd)
         if self.sent_until:
-            if state is None and read_badge(receipt.hwnd,opening_key):
-                self.active_draft=self.send_receipt=None
+            cleared=(state and self.same_input(state) and state.destination==receipt.destination
+                     and state.used==0 and state.fingerprint==0 and state.flags & 1
+                     and state.revision!=receipt.revision)
+            if cleared or state is None and read_badge(receipt.hwnd,opening_key):
+                self.active_draft,self.send_receipt=state,None
                 self.sent_until=0
                 self.repeat_destination=receipt.destination
                 if not self.continuous: self.end_chat()

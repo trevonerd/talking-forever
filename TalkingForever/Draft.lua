@@ -3,7 +3,29 @@ local last
 local function readable(value)
     return not issecretvalue or not issecretvalue(value)
 end
+local function whisperWindow(box)
+    if not WIM or not WIM.db or not WIM.db.enabled or not box or not box.GetParent then return end
+    local window=box:GetParent()
+    if window and window.type=="whisper" and not window.isBN and window.widgets and window.widgets.msg_box==box then
+        return window
+    end
+end
+
+function TF.activeChatBox()
+    local focus=WIM and WIM.EditBoxInFocus
+    if whisperWindow(focus) and focus:HasFocus() and focus:IsVisible() then return focus end
+    local box=ChatFrameUtil.GetActiveWindow()
+    if box and box.GetChatType then return box end
+end
+
 local function context(box)
+    local window=whisperWindow(box)
+    if window then
+        local target=window.theUser
+        if readable(target) and type(target)=="string" and target~="" then return {kind="WHISPER",target=target,wim=true} end
+        return
+    end
+    if not box.GetChatType then return end
     local kind = box:GetChatType()
     if not readable(kind) or not TF.labels[kind] then return end
     local dest = {kind=kind}
@@ -60,7 +82,7 @@ local function prepare(dest)
         TF.notice("Use the native chat box in combat.", "In combattimento usa la chat di gioco.")
         return
     end
-    local active = ChatFrameUtil.GetActiveWindow()
+    local active = TF.activeChatBox()
     if active and active:HasFocus() then
         if not context(active) or not readable(active:GetText()) or active:GetText():match("^%s*/") then
             TF.notice("Choose a normal chat draft before pasting.", "Prima di incollare scegli una normale chat.")
@@ -73,6 +95,18 @@ local function prepare(dest)
     end
     dest = TF.resolveDestination(dest)
     if not dest then TF.choose(); return end
+    if dest.kind=="WHISPER" and WIM and WIM.db and WIM.db.enabled and WIM.GetWhisperWindowByUser and
+        (dest.wim or WIM.db.pop_rules and WIM.db.pop_rules.whisper and WIM.db.pop_rules.whisper.intercept) then
+        local window=WIM.GetWhisperWindowByUser(dest.target)
+        local box=window and window.widgets and window.widgets.msg_box
+        if whisperWindow(box)~=window or not box or not readable(box:GetText()) or box:GetText()~="" then
+            TF.notice("Open the intended chat yourself to preserve its draft.", "Apri la chat desiderata per mantenere la bozza.")
+            return
+        end
+        window:Pop(true,true)
+        if box:HasFocus() and TF.markOpened then TF.markOpened() end
+        return
+    end
     local box = ChatFrameUtil.ChooseBoxForSend(DEFAULT_CHAT_FRAME)
     -- Avoid repurposing hidden drafts or a dedicated whisper tab.
     if not box or box.disableActivate or not readable(box:GetText()) or box:GetText() ~= "" or

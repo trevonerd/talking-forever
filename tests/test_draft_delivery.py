@@ -108,6 +108,7 @@ class DraftTests(unittest.TestCase):
             function GetTime() return 3 end
             ns={t=function(en,it) return en end}
             ChatFrameUtil={GetActiveWindow=function() return true end}
+            ns.activeChatBox=ChatFrameUtil.GetActiveWindow
             UIParent={GetWidth=function() return 1920 end}
             function GetPhysicalScreenSize() return 1920,1080 end
             EventRegistry={RegisterCallback=function() end}
@@ -158,6 +159,7 @@ class DraftTests(unittest.TestCase):
                  GetTop=function() return 560 end, GetWidth=function() return 40 end}
             ns.choosingDestination=function() return choosing end
             ChatFrameUtil={GetActiveWindow=function() return nil end}
+            ns.activeChatBox=ChatFrameUtil.GetActiveWindow
             UIParent={GetWidth=function() return 1920 end, GetLeft=function() return 0 end,
                       GetTop=function() return 1080 end}
             function GetPhysicalScreenSize() return 1920,1080 end
@@ -434,6 +436,21 @@ class DraftTests(unittest.TestCase):
             keys.return_value=0x8000
             self.assertFalse(d.move_to_end(state))
             send.assert_called_once()
+
+    def test_auto_send_can_keep_the_same_verified_whisper_open(self):
+        receipt=replace(ORIGIN,flags=6,revision=3,used=4,room=251,destination=21,fingerprint=123)
+        empty=replace(receipt,flags=1,revision=4,used=0,room=255,fingerprint=0)
+        app=self.app(["next phrase"],receipt)
+        app.send_receipt=receipt
+        with patch("app.read_badge",return_value=receipt) as read,patch("app.submit_draft",return_value=True) as send:
+            app.finish_send(10)
+            read.return_value=empty
+            app.finish_send(11)
+            send.assert_called_once_with(receipt)
+        self.assertEqual(app.active_draft,empty)
+        self.assertEqual(app.repeat_destination,receipt.destination)
+        self.assertIsNone(app.send_receipt)
+        self.assertEqual(list(app.session.drafts),["next phrase"])
 
     def test_dictation_routes_one_shot_and_continuous_messages(self):
         for mode,auto in product(("hold","always"),(False,True)):

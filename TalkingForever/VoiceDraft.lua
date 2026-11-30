@@ -9,13 +9,18 @@ local function interrupt(box)
         uninterrupted, prepared, preparedText = false,nil,nil
     end
 end
-local function observe(box)
+local function observe(box, wim)
     if observed[box] then return end
     observed[box] = true
     local function closed(self)
         if current == self then reset() end
     end
     box:HookScript("OnHide", closed)
+    if wim then
+        box:HookScript("OnEnterPressed",function(self)
+            if current==self and lastText and lastText~="" and self:GetText()=="" then TF.remember(self) end
+        end)
+    end
     if hooksecurefunc and box.ClearChat then hooksecurefunc(box,"ClearChat",closed) end
     box:HookScript("OnMouseDown", interrupt)
     box:HookScript("OnKeyUp",function(self,key)
@@ -47,7 +52,7 @@ function TF.prepareAppend(box)
 end
 
 function TF.draftStatus()
-    local box = ChatFrameUtil.GetActiveWindow() or current
+    local box = TF.activeChatBox() or current
     if not TF.db or not TF.db.enabled or not box or not box:IsVisible()
        or InCombatLockdown() then
         reset()
@@ -76,7 +81,7 @@ function TF.draftStatus()
         end
         destination = destinations[key]
         uninterrupted = false
-        observe(box)
+        observe(box,route.wim)
     end
     if text ~= lastText then
         revision = (revision + 1) % 256
@@ -115,8 +120,10 @@ end
 
 function TF.focusPausedDraft()
     if not current or not GetCurrentKeyBoardFocus or GetCurrentKeyBoardFocus() then return end
-    local _,_,_,_,flags=TF.draftStatus()
-    if flags==8 then ChatFrameUtil.ActivateChat(current) end
+    local _,_,_,_,flags,_,_,route=TF.draftStatus()
+    if flags==8 then
+        if route.wim then current:SetFocus() else ChatFrameUtil.ActivateChat(current) end
+    end
 end
 
 function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
@@ -158,7 +165,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
             and not GetCurrentKeyBoardFocus() and bindingValid(bridgeKey,bridgeAction)
     end
     function TalkingForever_ConfirmCompanion()
-        if TF.companionReady or not canUseBinding(ChatFrameUtil.GetActiveWindow()) then return end
+        if TF.companionReady or not canUseBinding(TF.activeChatBox()) then return end
         TF.companionReady=true
         C_Timer.After(0,checkBindings)
         onCompanionReady()
@@ -196,7 +203,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
     local function update()
         local id,rev,used,room,flags,dest,signature,route
         if TF.companionReady then id,rev,used,room,flags,dest,signature,route=TF.draftStatus() end
-        local activeChat=ChatFrameUtil.GetActiveWindow()
+        local activeChat=TF.activeChatBox()
         local idleBinding=not id and canUseBinding(activeChat)
         local canConfirm=not TF.companionReady and idleBinding
         local canOpen=TF.companionReady and bridgeAction=="TALKINGFOREVER_DRAFT" and TF.db.enabled and idleBinding
@@ -278,7 +285,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
     local elapsed=1
     watcher:SetScript("OnUpdate",function(_,dt)
         elapsed=elapsed+(dt or 0)
-        if current or ChatFrameUtil.GetActiveWindow() or elapsed>=.12 then
+        if current or TF.activeChatBox() or elapsed>=.12 then
             elapsed=0
             update()
         end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- The floating microphone and its status light hide while the world map is open. The microphone returns to its saved position when the map closes.
+- Dictate into character whispers in WIM, including windows configured to keep focus after sending.
+- Expand the speech glossary with Tauren, the playable races and classes, bosses, landmarks and group chat terms. English and Italian get their local spellings.
+
 ## 1.0.0
 
 - A built-in WoW glossary gives Whisper common place names, character names and game terms automatically.

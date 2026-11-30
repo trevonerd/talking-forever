@@ -1,6 +1,6 @@
-# Talking Forever 1.0.0 · CurseForge submission
+# Talking Forever 1.0.1 · CurseForge submission
 
-Use `TalkingForever-1.0.0-addon.zip` for the CurseForge file. The separate Windows setup and portable ZIP are available from GitHub Releases. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. Check package hashes before submitting.
+Use `TalkingForever-1.0.1-addon.zip` for the CurseForge file. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. Check the package hashes before submitting. [GitHub Releases](https://github.com/trevonerd/talking-forever/releases/latest)
 
 | Field | Value |
 | --- | --- |
@@ -10,10 +10,10 @@ Use `TalkingForever-1.0.0-addon.zip` for the CurseForge file. The separate Windo
 | Category | Chat & Communication |
 | Flavor and supported version | Forever · 1.60.1 only |
 | License | MIT |
-| Summary | Voice typing and translation for WoW Forever chat. Speech recognition runs on your Windows PC. |
+| Summary | Dictate and translate WoW Forever chat on your Windows PC. |
 | Description | [Copy the English project description](description.md) |
-| Project avatar | [512 × 512 PNG](avatar.png) |
-| File display name | Talking Forever 1.0.0 · Forever |
+| Project avatar | [400 × 400 PNG](avatar.png) |
+| File display name | Talking Forever 1.0.1 · Forever |
 | File type | Release after the in-game check and distribution review |
 | File changelog | [Copy the file changelog](file-changelog.md) |
 
@@ -28,7 +28,7 @@ Use `TalkingForever-1.0.0-addon.zip` for the CurseForge file. The separate Windo
 
 ## Companion distribution
 
-CurseForge's moderation policy prohibits external links that download files. Ask Author Support whether a public project or documentation page can explain where users obtain the required Windows companion, and which field should contain that link. The current GitHub repository is private. Decide whether to publish a separate public releases repository or a public product page after support confirms the accepted path. Test the chosen destination in a signed-out browser before submission. [Moderation policy](https://support.curseforge.com/support/solutions/articles/9000197279)
+GitHub is the distribution page for the Windows companion. CurseForge's moderation policy prohibits external links that download files. Ask Author Support whether the GitHub project page can explain how to obtain the companion and which CurseForge field is appropriate. Check the destination as a signed-out visitor before submission. [GitHub project](https://github.com/trevonerd/talking-forever) · [Moderation policy](https://support.curseforge.com/support/solutions/articles/9000197279)
 
 ### Draft for Author Support
 

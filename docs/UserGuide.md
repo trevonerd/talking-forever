@@ -17,18 +17,22 @@ The Windows companion opens in English on a new installation. In **Settings → 
 
 The companion verifies the chat after pasting. If text does not fit, it stops and lets you review the open draft. Leaving WoW or closing a manual draft ends the current dictation.
 
+### WIM character whispers
+
+When WIM is enabled, focus the typing box in the character conversation you want and dictate as usual. The companion checks the same recipient before pasting and before automatic sending. WIM handles Enter and its own focus setting. When WIM's whisper interception is enabled, a new character whisper also opens there. This integration covers character whispers.
+
 ## Controller and mouse
 
 - In companion **Settings → Controls**, select the controller field for Talk, Toggle listening, or Cancel this phrase. Hold the desired buttons together and release. Use different controls for each action. Recognized SDL gamepads expose named buttons and triggers. Generic devices expose numbered buttons.
 - With the companion in front, mapped controllers use D-pad Up/Down for focus, Left/Right to change a selection, A to activate a button, B to cancel, and LB/RB for settings tabs. In WoW, use the native gamepad chat controls. Assign **Open chat for dictation** using WoW's own bindings if desired.
 - For controller dictation, open the intended native chat, record with your Talk binding and confirm the visible draft with WoW's native Send control.
-- The floating microphone is part of the WoW interface. Click to start listening, click again to finish, right-click to choose the chat destination, and middle-click to cancel the current phrase. Drag it to move, use its right-click menu to lock or reset the position, or hide it in **Settings → AddOns → Talking Forever**. Install the matching addon and companion together to use these clicks.
+- The floating microphone is part of the WoW interface. It hides while the world map is open and returns to its saved position when the map closes. Click to start listening, click again to finish, right-click to choose the chat destination, and middle-click to cancel the current phrase. Drag it to move, use its right-click menu to lock or reset the position, or hide it in **Settings → AddOns → Talking Forever**. Install the matching addon and companion together to use these clicks.
 - The microphone in WoW uses the native action bar frame. Its audio indicator shares the tray icon colors. Green is listening, red is recording, yellow is preparing or transcribing, blue means the companion is writing into chat, and purple indicates an error. Click the microphone to return to a visible draft that lost focus.
 - Use the addon's **Test a shortcut** button and press a key combination to see its WoW action. The companion also rejects overlapping bindings within its own controls. It observes keys without taking them away from the game.
 
 ## Speech and privacy
 
-Select a microphone, spoken language or automatic detection. Whisper uses a built-in WoW glossary for common spellings such as **Orgrimmar**, **Dalaran**, **DPS** and **aggro**. It weighs those spellings alongside the sound of your voice. Whisper also supplies punctuation. The recognition profiles are **Fast** (32 MB), **Balanced** (60 MB), **Quality** (190 MB) and **Precision** (574 MB). Switching to an uninstalled profile fetches a pinned, hash-verified model with progress. CPU is the default. Auto uses the bundled Vulkan runtime on a compatible driver and falls back to CPU when unavailable. The first GPU decode can take longer while the driver prepares shaders.
+Select a microphone, spoken language or automatic detection. Whisper uses a built-in WoW glossary that covers **Tauren**, **Orgrimmar**, classes, races, places, bosses and terms such as **DPS**, **LFG** and **aggro**. With English or Italian selected, it uses local spellings such as **Shaman** or **Sciamano**. It weighs those spellings alongside what it hears. The recognition profiles are **Fast** (32 MB), **Balanced** (60 MB), **Quality** (190 MB) and **Precision** (574 MB). Switching to an uninstalled profile fetches a pinned, hash-verified model with progress. CPU is the default. Auto uses the bundled Vulkan runtime on a compatible driver and falls back to CPU when unavailable. The first GPU decode can take longer while the driver prepares shaders.
 
 **Spoken language** is the language you speak. Choose it explicitly when you know it, especially for short phrases. **Translate to** selects the chat output. Choose **Off · transcription only** to keep the original language. Choosing the same source and target also keeps the original. **Interface language** controls the app’s menus separately.
 

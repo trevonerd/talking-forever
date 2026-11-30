@@ -10,7 +10,10 @@ foreach ($item in @(
     @('en-US', 'en-US', 'The party is ready. Meet me at the dungeon entrance.'),
     @('it-IT', 'it-IT', 'Il gruppo è pronto. Ci vediamo davanti alla porta del castello.'),
     @('en-US', 'glossary-en', 'Orgrimmar'),
-    @('it-IT', 'glossary-it', 'Ci vediamo a Orgrimmar davanti alla banca.')
+    @('it-IT', 'glossary-it', 'Ci vediamo a Orgrimmar davanti alla banca.'),
+    @('en-US', 'tauren-en', 'The Tauren shaman is ready.'),
+    @('it-IT', 'tauren-it', 'Il druido Tauren ci aspetta.'),
+    @('it-IT', 'tauren-it-short', 'Tauren')
 )) {
     $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
     try {

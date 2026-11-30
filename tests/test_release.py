@@ -396,17 +396,51 @@ class AddonTests(unittest.TestCase):
             if name!="Interface.lua": loader("TalkingForever",l.globals().ns)
         l.execute("ns.db={enabled=true,destination='ASK'}; ns.choose=function() asked=true end")
 
+    def test_wim_whisper_uses_only_the_verified_character_window(self):
+        self.lua.execute("""
+            ns.companionReady=true
+            local edit=setmetatable({value=''}, {__index=box})
+            edit.GetChatType=false
+            local win={type='whisper', theUser='Alba', widgets={msg_box=edit}}
+            function edit:GetParent() return win end
+            function edit:SetFocus() self.focus=true; WIM.EditBoxInFocus=self end
+            function win:Pop(show,focus) assert(show and focus); edit:SetFocus() end
+            function GetCurrentKeyBoardFocus() return edit.focus and edit end
+            WIM={db={enabled=true,pop_rules={whisper={intercept=true}}},
+                 GetWhisperWindowByUser=function(user) assert(user=='Alba'); return win end}
+            ns.prepare({kind='WHISPER',target='Alba'})
+            local id,_,_,_,flags,dest,_,ctx=ns.draftStatus()
+            assert(id and flags==17 and ctx.wim and ctx.target=='Alba' and not box.focus)
+            edit.value='Ciao'
+            assert(ns.draftStatus()==id)
+            edit.focus=false
+            assert(select(5,ns.draftStatus())==8)
+            ns.focusPausedDraft(); assert(edit.focus)
+            edit.value=''
+            edit.OnEnterPressed(edit)
+            edit.focus=false; edit.OnHide(edit)
+            TalkingForever_RepeatDraft()
+            local replaced,_,_,_,opened,sameDest=ns.draftStatus()
+            assert(replaced~=id and opened==17 and sameDest==dest)
+            win.theUser='Bruna'
+            local changed,_,_,_,_,newDest=ns.draftStatus()
+            assert(changed~=replaced and newDest~=dest)
+            win.isBN=true; assert(ns.draftStatus()==nil)
+            WIM.db.enabled=false; edit.focus=false
+            ns.prepare({kind='SAY'}); assert(box.focus and box.k=='SAY')
+        """)
+
     def test_native_ui_initializes_in_both_locales(self):
         for locale in ("itIT","enUS"):
             l=LuaRuntime()
             l.globals().locale=locale
             l.execute("""
               ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
-              messages={}; timers={}; overrides={}
+              messages={}; timers={}; overrides={}; callbacks={}; signalTiles={}
               DEFAULT_CHAT_FRAME={AddMessage=function(_,text) table.insert(messages,text) end}
               C_Timer={After=function(delay,callback) timers[delay]=callback end}
               C_AddOns={GetAddOnMetadata=function(name,field)
-                  assert(name=='TalkingForever' and field=='Version'); return '0.5.0' end}
+                  assert(name=='TalkingForever' and field=='Version'); return '1.0.1' end}
               function GetCurrentKeyBoardFocus() return keyboardFocus end
               function GetBindingAction(key,override) return (override and overrides[key]) or '' end
               function SetOverrideBinding(_,_,key,action) overrides[key]=action end
@@ -423,6 +457,7 @@ class AddonTests(unittest.TestCase):
               function UIParent:GetLeft() return 0 end
               function UIParent:GetTop() return 500 end
               function UIParent:GetBottom() return 0 end
+              function GetPhysicalScreenSize() return 500,500 end
               function UIParent:HookScript(k,cb) self[k]=cb end
               function Minimap:HookScript(k,cb) self[k]=cb end
               function GetCursorPosition() return px,py end
@@ -468,8 +503,16 @@ class AddonTests(unittest.TestCase):
                 end
                 function f:SetShown(v) self.shown=v end
                 function f:IsShown() return self.shown end
+                f.IsVisible=f.IsShown
                 if kind=="EditBox" then capture=f end
-                function f:SetScript(k,v) self.scripts[k]=v end
+                function f:SetScript(k,v)
+                    self.scripts[k]=v
+                    if k=='OnUpdate' and kind=='Frame' and parent==UIParent and not template then watcher=self end
+                end
+                function f:SetFrameStrata(strata)
+                    self.strata=strata
+                    if strata=='TOOLTIP' and kind=='Frame' then badge=self end
+                end
                 function f:SetPoint(...) self.point={...} end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
                 function f:Update() dropdownUpdated=true end
@@ -479,7 +522,11 @@ class AddonTests(unittest.TestCase):
                     if e=='UPDATE_BINDINGS' then bindingOwner=self end
                 end
                 function f:SetEnabled(v) self.enabled=v end
-                function f:CreateTexture() return CreateFrame('Texture') end
+                function f:CreateTexture()
+                    local texture=CreateFrame('Texture')
+                    if self==badge then table.insert(signalTiles,texture) end
+                    return texture
+                end
                 f.GetHighlightTexture=f.CreateTexture
                 f.GetPushedTexture=f.CreateTexture
                 f.CreateMaskTexture=f.CreateTexture
@@ -498,6 +545,8 @@ class AddonTests(unittest.TestCase):
                 elseif chooser and parent==chooser and kind=='EditBox' then address=f end
                 if name=='TalkingForeverMicrophone' then
                     mic=f
+                    function f:GetLeft() return 300 end
+                    function f:GetWidth() return 40 end
                     function f:GetTop() return micTop or 300 end
                     function f:GetCenter() return 320,250 end
                     function f:StartMoving() self.moving=true end
@@ -523,7 +572,9 @@ class AddonTests(unittest.TestCase):
                   assert(n=='Talking Forever'); return {GetID=function() return 31 end} end,
                 RegisterAddOnCategory=function(c) registered=true end,
                 OpenToCategory=function(n) assert(n==31); opened=true end}
-              EventRegistry={RegisterCallback=function(self,ev,cb,owner) assert(owner~=nil) end}
+              EventRegistry={RegisterCallback=function(self,ev,cb,owner)
+                  assert(owner~=nil); callbacks[ev]=cb
+              end}
               InCombatLockdown=function() return inCombat end
               ChatFrameUtil={GetActiveWindow=function() return nil end}
               """)
@@ -545,7 +596,18 @@ class AddonTests(unittest.TestCase):
               keyboardFocus=true; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
               keyboardFocus=nil; TalkingForeverDB.hideMap=locale=='itIT'
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
-              assert(#messages==3 and messages[3]:find('v0.5.0',1,true))
+              timers[0](); watcher.scripts.OnUpdate(watcher,.13)
+              assert(mic.strata=='MEDIUM' and signalTiles[37].shown)
+              WorldMapFrame={IsShown=function() return worldMapOpen end}
+              worldMapOpen=true; callbacks.WorldMapOnShow(); watcher.scripts.OnUpdate(watcher,.13)
+              assert(not mic.shown and not signalTiles[37].shown and map.shown==(locale=='enUS'))
+              TalkingForeverDB.hideMic=true
+              worldMapOpen=false; callbacks.WorldMapOnHide(); assert(not mic.shown)
+              TalkingForeverDB.hideMic=nil
+              worldMapOpen=true; callbacks.WorldMapOnShow(); assert(not mic.shown)
+              worldMapOpen=false; callbacks.WorldMapOnHide(); watcher.scripts.OnUpdate(watcher,.13)
+              assert(mic.shown and signalTiles[37].shown)
+              assert(#messages==3 and messages[3]:find('v1.0.1',1,true))
               TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3)
               SlashCmdList.TALKINGFOREVER('setup'); assert(messages[4]:find('Releases',1,true))
               TalkingForeverDB.hideMap=nil

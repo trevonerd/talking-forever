@@ -19,9 +19,22 @@ PROFILES = {
     "Precision": ("large-v3-turbo-q5_0", 574041195, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
 }
 WOW_VOCABULARY = (
-    "Orgrimmar, Dalaran, Darnassus, Azeroth, Thrall, Sylvanas. "
-    "LFG, DPS, PvP, PvE, tank, healer, aggro, cooldown, mana, raid."
+    "Tauren, Troll, Orgrimmar, Dalaran, Darnassus, Azeroth, Kalimdor, Thrall, Sylvanas, Jaina, "
+    "Onyxia, Ragnaros, Nefarian, Karazhan. "
+    "LFG, LFM, DPS, PvP, PvE, tank, healer, aggro, cooldown, CC, mana, raid, loot, "
+    "pull, wipe, buff, debuff, dispel, taunt, rez, AoE, DoT, AFK, GG, BiS."
 )
+WOW_LOCALE_TERMS = {
+    "en": "Human, Dwarf, Night Elf, Gnome, Orc, Undead, Forsaken. Warrior, Paladin, Hunter, Rogue, Priest, "
+          "Shaman, Mage, Warlock, Druid. Stormwind, Ironforge, Thunder Bluff, Undercity, Booty Bay, "
+          "Blackrock Mountain, Molten Core, Warsong Gulch, Alterac Valley, Arathi Basin, Horde, Alliance. "
+          "We meet in Orgrimmar. A Tauren shaman casts a spell. A Tauren druid joins the Horde.",
+    "it": "Umano, Nano, Elfo della Notte, Gnomo, Orco, Non Morto, Reietto. Guerriero, Paladino, Cacciatore, "
+          "Ladro, Sacerdote, Sciamano, Mago, Stregone, Druido. Roccavento, Forgiardente, Picco del Tuono, "
+          "Sepulcra, Baia del Bottino, Nucleo Ardente, Orda, Alleanza. "
+          "Ci troviamo a Orgrimmar. Lo sciamano Tauren lancia un incantesimo. Il druido Tauren combatte per l'Orda.",
+    "auto": "Orgrimmar. Tauren, Tauren shaman, Druido Tauren.",
+}
 REV = "5359861c739e955e79d9a303bcbc70fb988958b1"
 TRANSLATION_LANGUAGES = frozenset((
     "af am ar ast az ba be bg bn br bs ca ceb cs cy da de el en es et fa ff fi fr fy ga gd gl gu ha he hi hr ht hu hy "
@@ -223,8 +236,9 @@ class Engine:
     def decode(self, audio, lang, translate, cancelled):
         if cancelled():
             return ""
+        prompt = (WOW_VOCABULARY + " " + WOW_LOCALE_TERMS.get(lang, "")).rstrip()
         segments = self.model.transcribe(audio, language=lang, translate=translate,
-                            initial_prompt=WOW_VOCABULARY, extract_probability=True,
+                            initial_prompt=prompt, extract_probability=True,
                             abort_callback=cancelled)
         spoken = [s for s in segments if s.text.strip() and
                   not re.fullmatch(r"\s*[\[(].*?[\])]\s*", s.text)]

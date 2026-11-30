@@ -1,4 +1,8 @@
-# Release validation · 1.0.0
+# Release validation · 1.0.1
+
+The 54-test regression suite covers hiding the floating microphone and its status signal while the world map is open, restoring it afterward, and retaining the user's visibility preference. The WIM checks use the interface of WIM 3.19.10 and simulate character whisper focus, sending, reopening the same recipient, and switching recipients. The [executable report](release-1.0.1-check.json) covers 12 Tauren fixtures with Balanced and Quality, including a single-word recording, automatic language detection, and both Italian ↔ English translation directions.
+
+## Release validation · 1.0.0
 
 Verified on Windows x64 with WoW Forever client `1.60.1.71139` installed on November 28, 2026. The matching addon and companion are both version 1.0.0.
 
@@ -9,7 +13,7 @@ The November 30 distribution refresh removes model weights from setup and the po
 | Regression suite | 52 automated tests passed. Coverage includes Lua 5.1 addon behavior, the Windows clipboard, and multilingual speech and translation. Dictation tests cover opening only after processing, separate verified sends in continuous mode, appending to the same manual draft, rejection of another recipient, and overlapping speech processing. |
 | Companion setup | Lua and Windows fixtures verify the English welcome in both game locales, delayed reminders, hidden microphones before detection, saved visibility preferences, and the separate confirmation shortcut. The fixture checks that a held modifier blocks the shortcut and a confirmation can never trigger the chat-opening shortcut. |
 | Packaged companion | The [executable report](release-1.0.0-check.json) verifies tray startup, the visible version in English and Italian, and a synthetic microphone test that displays the Italian transcript and English translation without creating a game draft. It verifies that ending the test restores the original window height. It also covers CPU transcription and translation, Auto backend with Vulkan available, and retention of the final word on early release. |
-| Precision recognition | The pinned cached model and packaged translation weights produced the expected terms in Italian transcription, Italian → English, and English → Italian with synthetic audio. |
+| Precision recognition | The pinned cached speech and translation weights produced the expected terms in Italian transcription, Italian → English, and English → Italian with synthetic audio. |
 | Built-in WoW glossary | With synthetic English and Italian audio, Balanced and Quality recognized “Orgrimmar” both alone and in a sentence. The same Balanced Italian single-word fixture had produced “Ogni mare” without the glossary. Ordinary control phrases kept their meaning. |
 | Multilingual translation | Synthetic Italian and English audio exercised Spanish, French with automatic source detection, and German. In a text comparison, M2M100 1.2B preserved a Spanish instruction to wait at an entrance and the future meaning of a Chinese meeting instruction where the 418M model did not. The larger model still changed the nuance of Italian “Non attaccate ancora” into Spanish “No ataques más”. Review before sending. |
 | Physical input | The default Windows microphone delivered a 480-sample mono 16 kHz block without overflow. The probe discarded the samples. |

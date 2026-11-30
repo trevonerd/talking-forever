@@ -203,6 +203,22 @@ def run(model_dir, fixture_dir, report):
                 glossary_results[language]=text
             assert all("orgrimmar" not in reading["text"].casefold() for reading in readings)
             out["wow_glossary"]=glossary_results
+        tauren_fixtures = (
+            ("tauren-en.wav","en","off","shaman"), ("tauren-it.wav","it","off","druido"),
+            ("tauren-it-short.wav","it","off",None), ("tauren-it.wav","auto","off","druido"),
+            ("tauren-it.wav","it","en","druid"), ("tauren-en.wav","en","it","sciamano"),
+        )
+        if all((fixture_dir/name).is_file() for name,_,_,_ in tauren_fixtures):
+            tauren_results=[]
+            for profile in ("Balanced","Quality"):
+                for name,language,target,term in tauren_fixtures:
+                    cfg={**settings.DEFAULT,"profile":profile,"language":language,"target":target}
+                    engine.prepare(cfg,lambda *_:None)
+                    with wave.open(str(fixture_dir/name)) as source:
+                        text=engine.recognize(source.readframes(source.getnframes()),cfg,lambda:False)
+                    assert "tauren" in text.casefold() and (not term or term in text.casefold()),text
+                    tauren_results.append(dict(fixture=name,profile=profile,language=language,target=target,text=text))
+            out["tauren_glossary"]=tauren_results
         complete = []
         for lang,target,phrase,expected in (
             ("it","en","Mi dai una mano? Ho finito il mana.",("hand","out of mana")),
