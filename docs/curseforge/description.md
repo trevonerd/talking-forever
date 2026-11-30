@@ -2,7 +2,7 @@
 
 Hold your talk key, speak and release it to fill a draft in native **World of Warcraft: Forever** chat. Keep the text in the language you spoke or translate it before it reaches chat. Review the draft and press **Enter** to send it.
 
-**For WoW Forever 1.60.1. Requires the separate Talking Forever 1.0.2 Windows x64 companion.**
+**For WoW Forever 1.60.1. Requires the Talking Forever 1.0.2 Windows x64 companion.** If the companion isn't running when you log in, WoW opens a popup with a link you can copy. Type **`/tf setup`** to reopen it.
 
 ## What the addon adds
 
@@ -14,7 +14,7 @@ Hold your talk key, speak and release it to fill a draft in native **World of Wa
 ## Set up your first draft
 
 1. Install and enable **Talking Forever** for your Forever client. For a manual install, extract the addon ZIP into `_forever_/Interface/AddOns/` so `TalkingForever.toc` is inside the `TalkingForever` folder.
-2. Type **`/tf setup`** in WoW for the companion download address. Run the Windows setup (about **68 MB**) or extract the full portable ZIP (about **81 MB**) outside AddOns and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate **60 MB** download. With the ZIP, the companion fetches it when you first open the app. Use **Test microphone** to check your transcript and any selected translation. The in-game microphones appear after WoW detects the running companion.
+2. Run the Windows setup (about **68 MB**) or extract the full portable ZIP (about **81 MB**) outside AddOns and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate **60 MB** download. With the ZIP, the companion fetches it when you first open the app. Use **Test microphone** to check your transcript and any selected translation. The in-game microphones appear after WoW detects the running companion.
 3. In WoW outside combat, hold **Mouse4**, speak a short phrase, and release. The companion opens or fills the native chat when the text is ready. Check the text and destination before pressing **Enter**.
 4. For continuous listening, press **Ctrl+Space** or click the floating microphone. Pause briefly between phrases. **Ctrl+Shift+M** cancels the current phrase. Edit keyboard, mouse, and controller shortcuts in the companion.
 

@@ -3,24 +3,50 @@ local t = TF.t
 local categories = {"ASK","LAST","SAY","YELL","PARTY","RAID","GUILD","OFFICER","INSTANCE_CHAT"}
 local panel, minimap, popup, category
 local companionURL = "https://github.com/trevonerd/talking-forever"
+local companionDialog = "TALKINGFOREVER_COMPANION_SETUP"
 local welcomeShown
 
-local function showSetup(intro)
-    local steps="Get the Windows companion from Releases as a setup or portable ZIP. " ..
-        "The companion downloads voice models as needed.\n" .. companionURL
-    TF.notice(intro and intro .. "\n" .. steps or steps)
+StaticPopupDialogs[companionDialog] = {
+    text="|cffffcc66Talking Forever|r\n\nStart the Windows companion to use voice dictation.",
+    subText="Select the link and press Ctrl+C. Open Releases on GitHub to download the app.",
+    button1="Select link",
+    button2=CLOSE,
+    hasEditBox=true,
+    editBoxWidth=330,
+    maxLetters=255,
+    timeout=0,
+    whileDead=true,
+    hideOnEscape=true,
+    OnShow=function(dialog)
+        local box=dialog:GetEditBox()
+        box:SetText(companionURL)
+        box:ClearFocus()
+    end,
+    OnAccept=function(dialog)
+        local box=dialog:GetEditBox()
+        box:SetText(companionURL)
+        box:SetFocus()
+        box:HighlightText()
+        return true
+    end,
+    EditBoxOnEscapePressed=StaticPopup_StandardEditBoxOnEscapePressed,
+}
+
+local function showSetup()
+    return StaticPopup_FindVisible(companionDialog) or StaticPopup_Show(companionDialog)
 end
 
 local function remindSetup()
     if TF.companionReady then return end
     if InCombatLockdown() then C_Timer.After(30,remindSetup); return end
     if not welcomeShown then
+        if GetCurrentKeyBoardFocus() or not showSetup() then
+            C_Timer.After(5,remindSetup)
+            return
+        end
         welcomeShown=true
-        showSetup("Welcome to Talking Forever! Speak a message and see it appear as a draft in WoW chat. " ..
-            "Start the Windows companion to reveal your in-game microphones.")
-    else
-        showSetup("Ready to dictate? Start the Windows companion to enable your in-game microphones.")
     end
+    TF.notice("Start the Windows companion to dictate. Download link: /tf setup.")
     C_Timer.After(600,remindSetup)
 end
 function TF.choosingDestination()
@@ -523,9 +549,10 @@ local function setup()
     EventRegistry:RegisterCallback("WorldMapOnHide",updateFloatingMic,mic)
     updateMicrophones()
     TF.initVoiceDraft(mic,showMicDestination,function()
+        StaticPopup_Hide(companionDialog)
         updateMicrophones()
         local version=C_AddOns.GetAddOnMetadata(addonName,"Version")
-        TF.notice("v" .. version .. " — Windows companion installed and running. You're ready to dictate.")
+        TF.notice("v" .. version .. " · Windows companion connected. Ready to dictate.")
     end)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText",function(_,box)
         if TF.db.enabled then TF.remember(box) end
@@ -538,7 +565,10 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent",function(_,event,name)
     if event=="ADDON_LOADED" and name==addonName then setup()
     elseif event=="PLAYER_LOGIN" then C_Timer.After(5,remindSetup)
-    elseif event=="PLAYER_REGEN_DISABLED" and popup then popup:Hide() end
+    elseif event=="PLAYER_REGEN_DISABLED" then
+        if popup then popup:Hide() end
+        StaticPopup_Hide(companionDialog)
+    end
 end)
 SLASH_TALKINGFOREVER1="/tf"
 SLASH_TALKINGFOREVER2="/talkingforever"

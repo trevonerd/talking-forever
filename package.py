@@ -3,28 +3,29 @@ import argparse
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-import pefile
-
 base=Path(__file__).resolve().parent
 addon=base/"TalkingForever"
 parser=argparse.ArgumentParser()
-parser.add_argument("portable",type=Path,help="Folder containing TalkingForever.exe")
+parser.add_argument("portable",nargs="?",type=Path,help="Folder containing TalkingForever.exe")
 parser.add_argument("release",type=Path,help="Destination for the release archives")
+parser.add_argument("--addon-only",action="store_true",help="Package the WoW addon without a Windows build")
 args=parser.parse_args()
-exe=args.portable/"TalkingForever.exe"
-if not exe.is_file():
-    parser.error("Expected the built portable folder")
 version=next(line.removeprefix("## Version: ") for line in
              (addon/"TalkingForever.toc").read_text(encoding="utf8").splitlines()
              if line.startswith("## Version: "))
-with pefile.PE(str(exe),fast_load=True) as binary:
-    binary.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
-    if not getattr(binary,"VS_FIXEDFILEINFO",None):
-        parser.error("The companion executable has no version information")
-    info=binary.VS_FIXEDFILEINFO[0]
-    companion_version=f"{info.FileVersionMS >> 16}.{info.FileVersionMS & 0xffff}.{info.FileVersionLS >> 16}"
-if companion_version!=version:
-    parser.error(f"Expected matching addon and companion versions, got {version} and {companion_version}")
+if not args.addon_only:
+    import pefile
+
+    if args.portable is None or not (exe:=args.portable/"TalkingForever.exe").is_file():
+        parser.error("Expected the built portable folder")
+    with pefile.PE(str(exe),fast_load=True) as binary:
+        binary.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+        if not getattr(binary,"VS_FIXEDFILEINFO",None):
+            parser.error("The companion executable has no version information")
+        info=binary.VS_FIXEDFILEINFO[0]
+        companion_version=f"{info.FileVersionMS >> 16}.{info.FileVersionMS & 0xffff}.{info.FileVersionLS >> 16}"
+    if companion_version!=version:
+        parser.error(f"Expected matching addon and companion versions, got {version} and {companion_version}")
 args.release.mkdir(parents=True,exist_ok=True)
 
 def archive(path, entries):
@@ -46,4 +47,5 @@ def tree(folder,prefix):
 files=("TalkingForever.toc","Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua","Bindings.xml","Microphone.tga","MicrophoneGlyph.tga","LICENSE")
 archive(args.release/f"TalkingForever-{version}-addon.zip",
         [(addon/f,Path("TalkingForever")/f) for f in files])
-archive(args.release/f"TalkingForever-{version}-windows-x64.zip",tree(args.portable,"TalkingForever"))
+if not args.addon_only:
+    archive(args.release/f"TalkingForever-{version}-windows-x64.zip",tree(args.portable,"TalkingForever"))

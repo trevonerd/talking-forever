@@ -85,7 +85,7 @@ The recognizer captured both sentences in the Italian fixture. In English, they 
 
 Use a private test context for automatic sending.
 
-- [ ] Log in with the companion closed. Check the English welcome and hidden microphones. Launch the matching companion and verify the version confirmation and microphone controls.
+- [ ] Log in with the companion closed. Check the setup popup, copy the link, and verify that the microphones stay hidden. Close the popup and reopen it with `/tf setup`. Leave the link field unfocused, launch the 1.0.2 companion with addon 1.0.3, and verify that the popup closes and the version message and microphones appear.
 - [ ] Hold the Talk shortcut with chat closed, speak and release. Verify that chat opens after processing. Repeat with single-recording automatic sending enabled in a private test context.
 - [ ] With continuous automatic sending off, speak two phrases from a closed chat. Verify both appear in one native draft. Press Enter to send the draft.
 - [ ] With continuous automatic sending on, speak two phrases with a pause. Choose the destination once if prompted. Verify that both become separate messages in that destination while the microphone stays active.

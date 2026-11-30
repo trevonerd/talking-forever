@@ -18,13 +18,15 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-build.txt
 .\.venv\Scripts\python -m unittest discover -s tests
 .\.venv\Scripts\python build.py .\build .\dist
-.\.venv\Scripts\python package.py .\dist\TalkingForever .\release
+.\.venv\Scripts\python package.py --addon-only .\release
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\fixtures.ps1 .\build\fixtures
 Start-Process -FilePath .\dist\TalkingForever\TalkingForever.exe -ArgumentList '--verify .\build\fixtures .\build\verification.json' -Wait
 Get-Content .\build\verification.json
 ```
 
 Use a dedicated build and dist directory. PyInstaller refreshes its TalkingForever output folder. A default build has no model weights. For offline development, pass `--bundle-models` or a previously verified models folder as the third positional argument. The fixture generator requires installed Microsoft English and Italian desktop voices. The verifier reads those WAVs, writes a JSON report and never opens a microphone.
+
+For a combined release with matching addon and companion versions, run `python package.py .\dist\TalkingForever .\release`. The addon-only command above is used for 1.0.3.
 
 The verifier fetches any missing speech and Italian ↔ English models. It exercises the optional multilingual model when its files are already present in `verify-cache/m2m100-1.2b` next to the report. To test a clean first launch, use a fresh local app-data folder.
 

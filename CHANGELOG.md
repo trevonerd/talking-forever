@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- WoW opens a popup with a copyable link if the Windows companion isn't detected at login. Use `/tf setup` to reopen it.
+- When the companion connects, the popup closes and the addon shows its version in chat.
+
 ## 1.0.2
 
 - The companion checks GitHub at startup and predownloads newer Windows setups. Open the verified setup from the dashboard or tray, or check manually in Settings.

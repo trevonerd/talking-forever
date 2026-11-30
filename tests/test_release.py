@@ -437,10 +437,30 @@ class AddonTests(unittest.TestCase):
             l.execute("""
               ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
               messages={}; timers={}; overrides={}; callbacks={}; signalTiles={}
+              StaticPopupDialogs={}; setupShows=0
+              setupEdit={}
+              function setupEdit:SetText(value) self.text=value end
+              function setupEdit:ClearFocus() keyboardFocus=nil end
+              function setupEdit:SetFocus() keyboardFocus=self end
+              function setupEdit:HighlightText() self.highlighted=self.text end
+              function StaticPopup_FindVisible(key) return setupPopup and setupPopup.key==key and setupPopup or nil end
+              function StaticPopup_Show(key)
+                  if noPopupSlot then return nil end
+                  setupShows=setupShows+1
+                  setupPopup={key=key,GetEditBox=function() return setupEdit end}
+                  StaticPopupDialogs[key].OnShow(setupPopup)
+                  return setupPopup
+              end
+              function StaticPopup_Hide(key)
+                  if StaticPopup_FindVisible(key) then
+                      setupPopup=nil
+                      if keyboardFocus==setupEdit then setupEdit:ClearFocus() end
+                  end
+              end
               DEFAULT_CHAT_FRAME={AddMessage=function(_,text) table.insert(messages,text) end}
               C_Timer={After=function(delay,callback) timers[delay]=callback end}
               C_AddOns={GetAddOnMetadata=function(name,field)
-                  assert(name=='TalkingForever' and field=='Version'); return '1.0.1' end}
+                  assert(name=='TalkingForever' and field=='Version'); return '1.0.3' end}
               function GetCurrentKeyBoardFocus() return keyboardFocus end
               function GetBindingAction(key,override) return (override and overrides[key]) or '' end
               function SetOverrideBinding(_,_,key,action) overrides[key]=action end
@@ -588,14 +608,24 @@ class AddonTests(unittest.TestCase):
               assert(channelTag.point[1]=='BOTTOM' and channelTag.point[2]==mic and channelTag.point[3]=='TOP')
               assert(not mic.shown and not map.shown)
               loader.scripts.OnEvent(loader,'PLAYER_LOGIN')
-              inCombat=true; timers[5](); assert(#messages==0)
-              inCombat=false; timers[30](); assert(#messages==1 and messages[1]:find('Welcome to Talking Forever!',1,true))
-              assert(messages[1]:find('https://github.com/trevonerd/talking-forever',1,true))
-              timers[600](); assert(#messages==2 and messages[2]:find('Ready to dictate?',1,true))
+              inCombat=true; timers[5](); assert(#messages==0 and not setupPopup)
+              inCombat=false; keyboardFocus=true; timers[30](); assert(keyboardFocus and not setupPopup)
+              keyboardFocus=nil; noPopupSlot=true; timers[5](); assert(#messages==0 and not setupPopup)
+              noPopupSlot=false; timers[5](); assert(#messages==1 and setupPopup and not keyboardFocus)
+              assert(messages[1]:find('Start the Windows companion to dictate.',1,true))
+              local setupDef=StaticPopupDialogs[setupPopup.key]
+              local url='https://github.com/trevonerd/talking-forever'
+              assert(setupDef.button1=='Select link' and setupEdit.text==url)
+              assert(setupDef.OnAccept(setupPopup) and keyboardFocus==setupEdit and setupEdit.highlighted==url)
+              loader.scripts.OnEvent(loader,'PLAYER_REGEN_DISABLED'); assert(not setupPopup)
+              timers[600](); assert(#messages==2 and messages[2]==messages[1] and not setupPopup and setupShows==1)
+              SlashCmdList.TALKINGFOREVER('setup'); assert(setupPopup and setupEdit.text==url)
+              SlashCmdList.TALKINGFOREVER('setup'); assert(setupShows==2)
               bindingOwner.scripts.OnEvent(); timers[0]()
               keyboardFocus=true; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
               keyboardFocus=nil; TalkingForeverDB.hideMap=locale=='itIT'
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
+              assert(not setupPopup)
               timers[0](); watcher.scripts.OnUpdate(watcher,.13)
               assert(mic.strata=='MEDIUM' and signalTiles[37].shown)
               WorldMapFrame={IsShown=function() return worldMapOpen end}
@@ -607,9 +637,10 @@ class AddonTests(unittest.TestCase):
               worldMapOpen=true; callbacks.WorldMapOnShow(); assert(not mic.shown)
               worldMapOpen=false; callbacks.WorldMapOnHide(); watcher.scripts.OnUpdate(watcher,.13)
               assert(mic.shown and signalTiles[37].shown)
-              assert(#messages==3 and messages[3]:find('v1.0.1',1,true))
-              TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3)
-              SlashCmdList.TALKINGFOREVER('setup'); assert(messages[4]:find('Releases',1,true))
+              assert(#messages==3 and messages[3]:find('v1.0.3 · Windows companion connected.',1,true))
+              TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3 and not setupPopup)
+              SlashCmdList.TALKINGFOREVER('setup'); assert(#messages==3 and setupPopup and setupEdit.text==url)
+              StaticPopup_Hide(setupPopup.key)
               TalkingForeverDB.hideMap=nil
               map.scripts.OnClick(map,'RightButton')
               assert(not opened and contextOwner==map and context.choices.ASK.checked('ASK'))
