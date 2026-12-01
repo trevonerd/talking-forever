@@ -2,7 +2,7 @@
 
 Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, and release. Talking Forever puts your words in a draft you can check before sending. You can also translate the draft into another language.
 
-[Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the Windows companion](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.2)
+[Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the Windows companion](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.2)
 
 ![Talking Forever in WoW with its floating microphone and a sample message about the bank in Orgrimmar](docs/wow/wow-mic-and-chat.png)
 
