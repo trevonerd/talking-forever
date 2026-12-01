@@ -10,7 +10,7 @@ Use `TalkingForever-1.0.3-addon.zip` for the CurseForge file. It works with the 
 | Category | Chat & Communication |
 | Flavor and supported version | Forever · 1.60.1 only |
 | License | MIT |
-| Summary | Dictate and translate WoW Forever chat on your Windows PC. |
+| Summary | Speak to type in WoW Forever chat. Translate before you send. |
 | Description | [Copy the English project description](description.md) |
 | Project avatar | [400 × 400 PNG](avatar.png) |
 | File display name | Talking Forever 1.0.3 · Forever |
@@ -21,8 +21,9 @@ Use `TalkingForever-1.0.3-addon.zip` for the CurseForge file. It works with the 
 
 | Image | Title | Caption |
 | --- | --- | --- |
-| [Floating microphone](../wow/wow-microphone.jpg) | Floating microphone in WoW | The microphone button shows the current chat destination. |
-| [Destination menu](../wow/wow-chat-destination.jpg) | Choose a chat destination | Right-click the microphone to set where new drafts go. |
+| [Microphone and chat](../wow/wow-mic-and-chat.png) | Speak. See it in WoW chat. | See the floating microphone beside a sample chat draft and the same message in WoW's Say channel. |
+| [Destination menu](../wow/wow-chat-destination.png) | Pick your chat channel | Right-click the in-game microphone to choose where the next draft goes. |
+| [Setup popup](../wow/wow-setup-popup.png) | Find the Windows companion | Use Select link, then press Ctrl+C. Type `/tf setup` to open the popup again. |
 | [Addon options](../wow/wow-addon-options.jpg) | Talking Forever addon options | Type `/tf` to set the chat destination, show or hide the microphone buttons, and test a WoW shortcut. |
 | [Dashboard](../companion.png) | Talking Forever for Windows | The companion starts with the microphone off. Test your input and see the default voice shortcuts. |
 | [Microphone test](companion-microphone-test.jpg) | Transcript and translation | Try a phrase, review both texts, then end the test to return to the compact dashboard. |

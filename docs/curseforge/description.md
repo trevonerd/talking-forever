@@ -1,31 +1,32 @@
-# Voice typing and translation for WoW Forever
+# Speak. See it in WoW chat.
 
-Hold your talk key, speak and release it to fill a draft in native **World of Warcraft: Forever** chat. Keep the text in the language you spoke or translate it before it reaches chat. Review the draft and press **Enter** to send it.
+Tell your party you're at the entrance. Whisper a friend. Say it in Italian and send it in English. Hold your talk button, speak, and release. Talking Forever turns your words into a chat draft you can check before sending.
 
-**For WoW Forever 1.60.1. Requires the Talking Forever 1.0.2 Windows x64 companion.** If the companion isn't running when you log in, WoW opens a popup with a link you can copy. Type **`/tf setup`** to reopen it.
+**For WoW Forever 1.60.1. Requires the Talking Forever 1.0.2 Windows x64 companion.** If the companion isn't running at login, WoW opens a popup with the download address. Type **`/tf setup`** to open it again.
 
-## What the addon adds
+## Try your first line
 
-- A movable in-game microphone and a minimap button. The floating microphone hides when you open the world map. Open settings with **`/tf`** or a left-click on the minimap microphone.
-- A destination menu. Right-click either microphone to choose where newly opened drafts go. For a whisper, open the intended recipient first.
-- Optional WIM support for character whispers. Click the typing box for the intended recipient before dictating.
-- Draft verification that lets the companion add phrases in order to the same native chat input.
+1. Install the addon and start the Windows companion. Use **Test microphone** to check what the app hears and how it translates.
+2. In WoW, outside combat, hold **Mouse4**, say a short phrase, then release.
+3. Check what appears in chat and press **Enter** to send it.
 
-## Set up your first draft
+## Make it yours
 
-1. Install and enable **Talking Forever** for your Forever client. For a manual install, extract the addon ZIP into `_forever_/Interface/AddOns/` so `TalkingForever.toc` is inside the `TalkingForever` folder.
-2. Run the Windows setup (about **68 MB**) or extract the full portable ZIP (about **81 MB**) outside AddOns and launch `TalkingForever.exe`. Setup offers the default **Balanced** speech model as a separate **60 MB** download. With the ZIP, the companion fetches it when you first open the app. Use **Test microphone** to check your transcript and any selected translation. The in-game microphones appear after WoW detects the running companion.
-3. In WoW outside combat, hold **Mouse4**, speak a short phrase, and release. The companion opens or fills the native chat when the text is ready. Check the text and destination before pressing **Enter**.
-4. For continuous listening, press **Ctrl+Space** or click the floating microphone. Pause briefly between phrases. **Ctrl+Shift+M** cancels the current phrase. Edit keyboard, mouse, and controller shortcuts in the companion.
+- **Choose where to talk.** Right-click the floating mic to pick a channel for your next message. For WIM character whispers, click the typing box for the friend you want to message.
+- **Keep talking.** Press **Ctrl+Space** or click the floating mic in continuous mode. Pause between phrases to add them to the chat draft. Turn on automatic sending if you want each phrase posted separately.
+- **Speak your language.** Choose what you speak and, if you want a translation, the language you want to send. Leave translation off to keep your words as spoken.
+- **Use the controls you like.** Change the keyboard, mouse, and controller shortcuts in the companion. Press **Ctrl+Shift+M** to cancel the current phrase by default.
 
-## Optional translation
+## Downloads and privacy
 
-Under **Settings → Speech**, choose your spoken language and optional translation target. The dedicated English ↔ Italian models download about **238 MB per direction**. Many other pairs share one **1.26 GB** model. The companion only fetches the models you select and uses them offline once downloaded. The setup and companion interface are available in English and Italian.
+The Windows setup is about **68 MB** and the portable ZIP is about **81 MB**. The first time you use the default **Balanced** speech model, it needs a separate **60 MB** download. Setup offers to download it. The portable app downloads it on first launch.
 
-## Audio and chat
+Other models download when you select them. Italian ↔ English translation uses about **238 MB per direction**. Many other language pairs share a **1.26 GB** model. Speech recognition and translation run offline once the selected models are installed. The app and installer are available in English and Italian.
 
-Recognition and translation run on your PC. The companion uses the Windows clipboard to paste text into the active draft and reads a small on-screen signal from the addon to verify it. The companion starts with its microphone off. Automatic sending is available separately for single recordings and continuous listening. In continuous mode it sends each phrase as a separate message. Leave it off to add each phrase to one draft and send with Enter. Both options are off by default.
+The companion starts with its mic off. Both automatic sending options are off by default. To fill a draft, the companion pastes text through the Windows clipboard and checks a small on-screen signal from the addon.
 
-Report issues in the **Comments** tab. Include your game version, addon and companion versions, and the steps that reproduce the issue. Remove private chat text from screenshots and logs.
+For a manual addon install, copy the `TalkingForever` folder into `_forever_/Interface/AddOns/`. Keep the Windows companion outside that folder.
+
+If something goes wrong, tell me your addon and companion versions and what you were trying to do in **Comments**.
 
 Created by Marco Trevisani (trevonerd) for Trevisoft. Original code is available under the MIT License.
