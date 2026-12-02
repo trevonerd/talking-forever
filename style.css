@@ -66,13 +66,7 @@ h1 em { font-style: normal; color: var(--gold); }
   display: grid; padding: 8px; gap: 8px; border: 1px solid #d1ad6b8c; border-radius: 10px;
   background: #101a17; box-shadow: 0 22px 65px #030a07a6;
 }
-.game-image { width: 100%; aspect-ratio: 1.51; object-fit: cover; object-position: center top; border-radius: 4px; }
-.game-controls {
-  display: grid; grid-template-columns: clamp(2.4rem, 6vw, 3.75rem) minmax(0, 1fr);
-  align-items: center; gap: clamp(.5rem, 1.7vw, 1.05rem); min-width: 0; padding: .25rem .25rem .1rem;
-}
-.game-mic { width: 100%; border-radius: 5px; }
-.game-draft { width: 100%; }
+.game-image { width: 100%; height: auto; border-radius: 4px; }
 figcaption { margin-top: .82rem; font-size: .88rem; color: var(--muted); }
 
 .section { padding-block: clamp(3.5rem, 7vw, 6.5rem); }
@@ -99,11 +93,14 @@ h3 { font-size: 1.1rem; }
 kbd, code { padding: .1rem .27rem; color: #f5deaa; background: #0c1a14a8; border-radius: 3px; overflow-wrap: anywhere; }
 
 .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4rem); }
+.controller { grid-column: 1 / -1; }
+.controller img { display: block; max-width: 100%; height: auto; margin: auto; }
 .feature { display: flex; flex-direction: column; }
 .feature h2 { font-size: clamp(2.1rem, 3.35vw, 3.3rem); text-wrap: initial; }
 .feature p { margin: .85rem 0 1.35rem; }
 .feature figure { margin-top: auto; }
 .feature-image { display: block; overflow: hidden; aspect-ratio: 16 / 9; background: #0c1513; border: 1px solid #c8a66769; border-radius: 6px; }
+.channel-view { aspect-ratio: 550 / 568; }
 .feature-image:hover { border-color: var(--gold); }
 .feature-image img { width: 100%; }
 .test-view img { transform: translateY(-18%); }
@@ -135,7 +132,6 @@ footer { border-top: 1px solid var(--rule); color: var(--muted); }
   .hero-grid, .setup-grid, .feature-grid, .questions-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-grid { row-gap: 2rem; }
   .hero::before { background: linear-gradient(105deg, #0d1a17f7, #10211ac7 62%, #13251b80), linear-gradient(0deg, #0c1713, transparent 70%); }
-  .game-image { aspect-ratio: 1.55; }
   .section { padding-block: 3.5rem; }
   .questions-grid { gap: 1.45rem; }
 }

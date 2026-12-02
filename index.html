@@ -23,7 +23,7 @@
   <meta property="og:image" content="https://trevonerd.github.io/talking-forever/assets/social.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="675">
-  <meta property="og:image:alt" content="Talking Forever in WoW with the floating microphone and an example chat message about Orgrimmar">
+  <meta property="og:image:alt" content="A draft at Sun Rock Retreat beside the Talking Forever microphone">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
 {
@@ -46,15 +46,15 @@
       "name": "Talking Forever",
       "url": "https://trevonerd.github.io/talking-forever/",
       "description": "Dictate and translate your World of Warcraft: Forever messages on Windows. Get the addon on CurseForge and download the free Windows companion.",
-      "softwareVersion": "1.0.3",
+      "softwareVersion": "1.0.6",
       "operatingSystem": "Windows x64",
       "applicationCategory": "UtilitiesApplication",
       "applicationSubCategory": "World of Warcraft addon",
-      "softwareRequirements": "World of Warcraft: Forever 1.60.1; Talking Forever Windows companion 1.0.2",
+      "softwareRequirements": "World of Warcraft: Forever 1.60.1; Talking Forever Windows companion 1.0.6",
       "image": "https://trevonerd.github.io/talking-forever/assets/social.jpg",
       "screenshot": "https://trevonerd.github.io/talking-forever/assets/social.jpg",
       "downloadUrl": "https://www.curseforge.com/wow/addons/talking-forever",
-      "installUrl": "https://github.com/trevonerd/talking-forever/releases/tag/v1.0.2",
+      "installUrl": "https://github.com/trevonerd/talking-forever/releases",
       "sameAs": [
         "https://github.com/trevonerd/talking-forever",
         "https://www.curseforge.com/wow/addons/talking-forever"
@@ -97,16 +97,12 @@
           <p class="lead">Tell your party you’re at the entrance. Whisper a friend. Hold your talk key, speak, and release to put the message in WoW chat. Choose a translation language if you need one.</p>
           <div class="buttons">
             <a class="button primary" href="https://www.curseforge.com/wow/addons/talking-forever">Get the addon on CurseForge</a>
-            <a class="button secondary" href="https://github.com/trevonerd/talking-forever/releases/tag/v1.0.2">Get the Windows companion</a>
+            <a class="button secondary" href="https://github.com/trevonerd/talking-forever/releases">Get the Windows companion</a>
           </div>
         </div>
         <figure class="hero-demo">
           <div class="game-frame">
-            <img class="game-image" src="assets/wow-demo.webp" width="850" height="625" alt="Tauren in WoW Forever with an example Say message about the bank in Orgrimmar" fetchpriority="high">
-            <div class="game-controls">
-              <img class="game-mic" src="assets/wow-mic.webp" alt="Talking Forever’s floating microphone set to Say" width="76" height="89">
-              <img class="game-draft" src="assets/wow-draft.webp" alt="The example in the native Say input before sending" width="490" height="37">
-            </div>
+            <img class="game-image" src="assets/wow-demo.webp" width="940" height="530" alt="Floating microphone and a Say draft at Sun Rock Retreat" fetchpriority="high">
           </div>
           <figcaption>Example in WoW chat</figcaption>
         </figure>
@@ -118,31 +114,28 @@
           <h2>Try your first line.</h2>
           <ol class="steps">
             <li><h3>Install the addon</h3><p>In CurseForge, choose your WoW Forever profile and install Talking Forever.</p></li>
-            <li><h3>Start the companion</h3><p>Run the Windows setup or extract the portable ZIP and open <code>TalkingForever.exe</code>. Use <strong>Test microphone</strong> to check what the app hears.</p></li>
-            <li><h3>Say something in WoW</h3><p>Outside combat, hold <kbd>Mouse4</kbd>, speak, and release. Check the draft, then press <kbd>Enter</kbd> to send it.</p></li>
+            <li><h3>Start the companion</h3><p>Run the Windows setup or extract the portable ZIP and open <code>TalkingForever.exe</code>. Choose your talk and cancel controls on first launch. Use <strong>Test microphone</strong> to check what the app hears.</p></li>
+            <li><h3>Say something in WoW</h3><p>Outside combat, hold your talk key (F6 by default), speak, and release. Check the draft, then press <kbd>Enter</kbd> to send it.</p></li>
           </ol>
         </div>
         <aside class="companion">
           <h3>Windows companion</h3>
-          <p>The setup is about 68 MB and the portable ZIP is about 81 MB. The default Balanced speech model is a separate 60 MB download. Setup offers to download it. The portable app fetches it on first launch.</p>
-          <div class="download-links">
-            <a href="https://github.com/trevonerd/talking-forever/releases/download/v1.0.2/TalkingForever-1.0.2-setup-windows-x64.exe">Windows setup</a>
-            <a href="https://github.com/trevonerd/talking-forever/releases/download/v1.0.2/TalkingForever-1.0.2-windows-x64.zip">Portable ZIP</a>
-          </div>
+          <p>The default Balanced speech model is a separate 60 MB download. Setup offers to download it. The portable app fetches it on first launch.</p>
+          <div class="download-links"><a href="https://github.com/trevonerd/talking-forever/releases">Windows setup and portable ZIP</a></div>
           <h3>Already in WoW?</h3>
-          <p>If the companion is closed, WoW opens a popup at login with the download address. Type <code>/tf setup</code> to open it again.</p>
-          <a href="assets/setup-popup.webp">See the in-game popup</a>
+          <p>Type <code>/tf setup</code> for the download address. Gamepad mode prints it in chat.</p>
         </aside>
       </div>
     </section>
     <section class="section features" id="in-game">
       <div class="shell feature-grid">
+        <article class="feature controller"><h2>Play with a controller</h2><p>Outside combat, open Options → AddOns → Talking Forever → Gamepad and select Prepare action. In WoW’s Macros window, drag TF P or TF C to an empty Gamepad slot. Hold the first to talk, or press the second to toggle listening. Choose a channel with the D-pad and use the Send prompt to send the draft.</p><figure><a href="assets/controller.webp"><img src="assets/controller.webp" alt="Voice macros on the Gamepad bar" loading="lazy"></a></figure></article>
         <article class="feature">
           <h2>Choose where your words go.</h2>
           <p>Right-click the in-game microphone to choose a chat channel. For a character whisper in WIM, focus the recipient’s typing box before you speak.</p>
           <figure>
             <a class="feature-image channel-view" href="assets/channel-menu.webp" aria-label="Chat destination menu">
-              <img src="assets/channel-menu.webp" width="1200" height="675" alt="Talking Forever’s microphone menu in WoW, with Say selected and Guild available" loading="lazy">
+              <img src="assets/channel-menu.webp" width="550" height="568" alt="Talking Forever’s microphone menu in WoW, with Choose each time selected" loading="lazy">
             </a>
             <figcaption>Chat destination menu</figcaption>
           </figure>
@@ -164,10 +157,10 @@
         <h2>Questions</h2>
         <div class="answers">
           <details open><summary>Is Talking Forever free?</summary><p>Yes. The addon and the Windows companion are free to download. The original source code is available under the MIT license.</p></details>
-          <details><summary>Which version of WoW does it support?</summary><p>Talking Forever targets World of Warcraft: Forever 1.60.1. The 1.0.3 addon works with the 1.0.2 Windows x64 companion.</p></details>
+          <details><summary>Which version of WoW does it support?</summary><p>Talking Forever targets World of Warcraft: Forever 1.60.1. Use matching versions of the addon and Windows x64 companion.</p></details>
           <details><summary>Does voice typing work offline?</summary><p>Yes, once your selected models are installed. Speech recognition and translation run on your PC. Italian ↔ English translation uses about 238 MB per direction. Many other language pairs share a 1.26 GB model.</p></details>
           <details><summary>Will it send my messages automatically?</summary><p>You review the draft and press Enter by default. In continuous mode, phrases build up in the same draft. You can enable automatic sending separately for hold-to-talk and continuous listening.</p></details>
-          <details><summary>Can I use a controller?</summary><p>Yes. Set a controller, keyboard, or mouse shortcut under Edit shortcuts in the companion. The default continuous listening shortcut is Ctrl+Space.</p></details>
+          <details><summary>Can I cancel a phrase?</summary><p>Press your cancel button while speaking. New keyboard profiles use F7. In continuous listening, pause briefly before starting again.</p></details>
         </div>
       </div>
     </section>
