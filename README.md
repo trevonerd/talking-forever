@@ -2,28 +2,40 @@
 
 Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, and release. Talking Forever puts your words in a draft you can check before sending. You can also translate the draft into another language.
 
-[Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the Windows companion](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.2)
+[Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the Windows companion](https://github.com/trevonerd/talking-forever/releases)
 
-![Talking Forever in WoW with its floating microphone and a sample message about the bank in Orgrimmar](docs/wow/wow-mic-and-chat.png)
+![Talking Forever in WoW with the floating microphone and a draft at Sun Rock Retreat](docs/wow/wow-mic-and-chat.png)
 
-[Chat destination menu](docs/wow/wow-chat-destination.png) · [In-game setup popup](docs/wow/wow-setup-popup.png) · [Addon options](docs/wow/wow-addon-options.jpg) · [Windows companion](docs/companion.png)
+[Chat destination menu](docs/wow/wow-chat-destination.png) · [Addon options](docs/wow/wow-addon-options.jpg) · [Windows companion](docs/companion.png)
 
 ## Install
 
-The 1.0.3 addon requires WoW Forever 1.60.1 and the 1.0.2 Windows x64 companion.
+Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.6.
 
 1. Install Talking Forever in the Forever profile on CurseForge. For a manual install, extract the addon ZIP so `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc` exists.
-2. Run the Windows setup (about 68 MB) or extract the portable ZIP (about 81 MB) outside the game directory and open `TalkingForever.exe`. The app and installer are available in English and Italian.
-3. Enable the addon and enter WoW with the companion running. Wait for the microphone button to appear. If the app is closed, WoW shows a download popup. Type `/tf setup` to open it again.
-4. Outside combat, hold **Mouse4**, say a short phrase, and release. Check the draft, then press **Enter**.
+2. Run the Windows setup or extract the portable ZIP outside the game directory and open `TalkingForever.exe`. The app and installer are available in English and Italian.
+3. Enable the addon and enter WoW with the companion running. Wait for the microphone button to appear. If the app is closed, type `/talkingforever setup` for the download link. Gamepad mode displays the link in chat.
+4. Outside combat, hold **F6**, say a short phrase, and release. Check the draft, then press **Enter**.
 
-## Controls
+## Play with a controller
+
+Outside combat, open **Options → AddOns → Talking Forever → Gamepad**. Select **Prepare action** for **Hold to talk**, **Continuous listening**, or both. In WoW’s Macros window, drag **TF P** or **TF C** to an empty Gamepad slot. You can also select the macro and choose **Bind to Gamepad Action Bar**.
+
+Hold **TF P** (push-to-talk) while speaking and release it to finish. Press **TF C** (continuous listening) once to start and again to stop. If chat has focus, use **Stop listening** above the draft.
+
+Use the D-pad to choose a destination. On the Xbox layout, A uses it once, X keeps it for the session and B closes the picker. Review the draft and use WoW’s **Send** control. To discard a phrase while talking, assign a separate pad button to **Cancel this phrase** in the companion.
+
+![Voice macros on the WoW Forever Gamepad action bar](docs/wow/wow-controller-macros.jpg)
+
+## Keyboard defaults
+
+On first launch, choose hold-to-talk or continuous listening. Press the key, mouse button or controller button you want for talking, then choose another for cancelling. Choose **Use defaults** to keep the keyboard bindings below. Existing profiles keep their settings.
 
 | Action | Default |
 | --- | --- |
-| Hold to talk | Mouse4 |
-| Toggle continuous listening | Ctrl + Space |
-| Cancel the phrase being recorded | Ctrl + Shift + M |
+| Hold to talk | F6 |
+| Toggle continuous listening | F8 |
+| Cancel the phrase being recorded | F7 |
 
 Right-click either microphone to choose the chat channel. For a WIM character whisper, click the typing box for that recipient before dictating. The companion's **Edit shortcuts** menu lets you change keyboard, mouse, and controller bindings.
 

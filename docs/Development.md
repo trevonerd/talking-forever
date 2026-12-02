@@ -26,7 +26,9 @@ Get-Content .\build\verification.json
 
 Use a dedicated build and dist directory. PyInstaller refreshes its TalkingForever output folder. A default build has no model weights. For offline development, pass `--bundle-models` or a previously verified models folder as the third positional argument. The fixture generator requires installed Microsoft English and Italian desktop voices. The verifier reads those WAVs, writes a JSON report and never opens a microphone.
 
-For a combined release with matching addon and companion versions, run `python package.py .\dist\TalkingForever .\release`. The addon-only command above is used for 1.0.3.
+For a combined release with matching addon and companion versions, run `python package.py .\dist\TalkingForever .\release`. Use the addon-only command when packaging just the Lua addon.
+
+Use `.\install-addon.ps1 -Test` to install **Talking Forever Test** beside the CurseForge copy. Restart WoW, enable the test addon and disable the CurseForge copy in the AddOns list for the character you want to test. Use the matching companion build and open **Options → AddOns → Talking Forever Test → Gamepad**.
 
 The verifier fetches any missing speech and Italian ↔ English models. It exercises the optional multilingual model when its files are already present in `verify-cache/m2m100-1.2b` next to the report. To test a clean first launch, use a fresh local app-data folder.
 

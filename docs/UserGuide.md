@@ -6,26 +6,43 @@ Created by [Marco Trevisani](https://www.marcotrevisani.com) [(trevonerd)](https
 
 The Windows companion opens in English on a new installation. In **Settings → Speech → Interface language**, choose English or Italian and click **Save**. Spoken language and translation have their own settings on the same tab.
 
+On the first launch, choose how to talk and press your preferred talk and cancel controls, or select **Use defaults**. You can change them later in **Settings → Controls**. Updates reuse your saved shortcuts.
+
+![Choose talk and cancel controls on first launch](curseforge/first-run.png)
+
 ## First message
 
 1. Open Talking Forever from Start if you used setup. If you downloaded the ZIP, extract the full folder and run `TalkingForever.exe` there. On a clean profile, the default **Balanced** speech model needs a one-time 60 MB download. Setup can download it for you. With the ZIP, the companion downloads it the first time you open the app.
-2. Start the Forever client and enable **Talking Forever** in its AddOns list. If WoW doesn't detect the companion at login, it opens a download popup. Click **Select link**, press **Ctrl+C**, then close the popup. Type **`/tf setup`** to reopen it. When the companion is running, return to WoW outside combat and close any open chat input. Wait for the connection message and both microphone buttons. Right-click either microphone and pick an **Automatic chat destination** such as **Party**, **Guild**, or **Last chat used**. **Last chat used** reopens the last channel or whisper recipient you wrote to during this login. After /reload or if that destination is unavailable, the addon asks you to choose. Left-click the minimap microphone or enter **/tf** to open addon settings. Drag the minimap microphone around the inside rim to change its saved angle.
-3. Hold **Mouse4**, speak, and release. The companion processes the recording, opens the selected chat and fills the draft. **Send automatically after a single recording** sends the confirmed draft. With that setting off, press **Enter** yourself.
-4. Press **Ctrl+Space** or click the floating microphone in continuous mode. A pause of about **750 ms** ends a phrase. You can keep speaking while the companion processes it.
-5. With **Send each phrase in continuous mode** on, each phrase is a separate message and the next phrase opens a fresh draft in the same destination. When chat asks you to choose a destination, choose it for the first message. With the option off, phrases build one draft for you to send with **Enter**.
-6. Press **Ctrl+Space** or click the floating microphone again to finish listening. **Ctrl+Shift+M** cancels the current recording. Edit the shortcuts in the companion if needed.
+2. Enable Talking Forever in the Forever client and enter the world. Start the companion, close any open chat input and wait for the connection message. Type `/tf setup` for the download address. Gamepad mode prints it in chat. With a mouse, click **Select link** and press **Ctrl+C**.
+3. Hold **F6**, speak, and release. The companion processes the recording, opens the selected chat and fills the draft. **Send automatically after a single recording** sends the confirmed draft. With that setting off, press **Enter** yourself.
+4. Press **F8** or click the floating microphone in continuous mode. A pause of about **750 ms** ends a phrase. You can keep speaking while the companion processes it.
+5. With **Send each phrase in continuous mode** on, each phrase is a separate message. With it off, phrases append to the focused draft. Press **Enter** or use the controller’s **Send** control when you’re ready. Listening continues after sending, and the next phrase opens a fresh draft in the same destination. Press the continuous listening control again to stop.
+6. Press **F8** or click the floating microphone again to finish listening. **F7** cancels the current recording. Edit the shortcuts in the companion if needed.
 
 The companion verifies the chat after pasting. If text does not fit, it stops and lets you review the open draft. Leaving WoW or closing a manual draft ends the current dictation.
+
+Each login or UI reload starts with **Choose each time**. To keep a destination for the session, choose it in the addon settings. **Last chat used** reopens the most recent channel or whisper from this login. If it is unavailable, the addon asks again. Drag the minimap microphone around the rim to move it.
 
 ### WIM character whispers
 
 When WIM is enabled, focus the typing box in the character conversation you want and dictate as usual. The companion checks the same recipient before pasting and before automatic sending. WIM handles Enter and its own focus setting. When WIM's whisper interception is enabled, a new character whisper also opens there. This integration covers character whispers.
 
-## Controller and mouse
+## Controller
 
+![WoW Forever Gamepad action bar with voice macros](wow/wow-controller-macros.jpg)
+
+- Open **Options → AddOns → Talking Forever → Gamepad** and select **Prepare action** next to **Hold to talk** or **Continuous listening**. Open WoW’s **Macros** window and drag the prepared **TF P** or **TF C** macro onto an empty Gamepad slot. You can also highlight the macro and use **Bind to Gamepad Action Bar** (X on Xbox layouts). Install matching versions of the addon and companion.
+- Hold **TF P** (push-to-talk) while speaking and release it to transcribe. Press **TF C** (continuous listening) to start and again to stop. If the chat has focus, use the gamepad cursor to select **Stop listening** above the draft.
+- With **Choose each time**, use the D-pad to cycle through available destinations. Press A to use the destination once, X to use it for the rest of this controller session, or B to cancel (Xbox layout). In the addon settings, cycle the controller destination back to **Choose each time** to show the picker again. The list includes joined chat channels and whispers to your current player target or your last whisper recipient.
+- The two automatic send settings in the companion apply to their respective Gamepad actions. For manual send, review the focused draft and use the **Send** control shown by WoW (A on Xbox, ✕ on PlayStation with the default layout).
+- To cancel a phrase with one press, assign a separate pad button in the companion. Choose a button you can reach while holding your talk slot.
 - In companion **Settings → Controls**, select the controller field for Talk, Toggle listening, or Cancel this phrase. Hold the desired buttons together and release. Use different controls for each action. Recognized SDL gamepads expose named buttons and triggers. Generic devices expose numbered buttons.
 - With the companion in front, mapped controllers use D-pad Up/Down for focus, Left/Right to change a selection, A to activate a button, B to cancel, and LB/RB for settings tabs. In WoW, use the native gamepad chat controls. Assign **Open chat for dictation** using WoW's own bindings if desired.
-- For controller dictation, open the intended native chat, record with your Talk binding and confirm the visible draft with WoW's native Send control.
+
+## Mouse and keyboard
+
+![Chat destination menu beside the floating microphone](wow/wow-chat-destination.png)
+
 - The floating microphone is part of the WoW interface. It hides while the world map is open and returns to its saved position when the map closes. Click to start listening, click again to finish, right-click to choose the chat destination, and middle-click to cancel the current phrase. Drag it to move, use its right-click menu to lock or reset the position, or hide it in **Settings → AddOns → Talking Forever**. Install the matching addon and companion together to use these clicks.
 - The microphone in WoW uses the native action bar frame. Its audio indicator shares the tray icon colors. Green is listening, red is recording, yellow is preparing or transcribing, blue means the companion is writing into chat, and purple indicates an error. Click the microphone to return to a visible draft that lost focus.
 - Use the addon's **Test a shortcut** button and press a key combination to see its WoW action. The companion also rejects overlapping bindings within its own controls. It observes keys without taking them away from the game.
@@ -61,9 +78,9 @@ The companion can process one phrase while you record the next. It reports proce
 
 | Controls | Default and effect |
 | --- | --- |
-| Hold to talk | **Mouse4**. Hold to capture and release to finish the phrase. |
-| Continuous listening | **Ctrl+Space**. Start or stop listening. |
-| Cancel this phrase | **Ctrl+Shift+M**. Discard the recording in progress. |
+| Hold to talk | **F6**. Hold to capture and release to finish the phrase. |
+| Continuous listening | **F8**. Start or stop listening. |
+| Cancel this phrase | **F7**. Discard the recording in progress. |
 | Keyboard / mouse and Controller | Configure each input independently. Select a field, press and release the combination, then save. **×** clears it. |
 
 | Advanced setting | What it does |
@@ -74,16 +91,16 @@ The companion can process one phrase while you record the next. It reports proce
 | Log transcription times | Save inference timings on the PC for troubleshooting. |
 | Start in tray at Windows sign-in | Start the companion in the notification area with the microphone off. |
 
-In WoW, **`/tf`** opens the addon's settings. **Let Talking Forever open and fill WoW chat** controls the addon’s chat integration. The two **Hide** options control the minimap and floating microphones independently. **Automatic chat destination** chooses where to open a new chat. **Test a shortcut** displays WoW's current action for a key or button. The microphone's right-click menu also lets you lock or reset its position.
+In WoW, open **Game Menu → Options → AddOns → Talking Forever**. With keyboard and mouse, you can also use **`/talkingforever`**. **Let Talking Forever open and fill WoW chat** controls the addon’s chat integration. The two **Hide** options control the minimap and floating microphones independently. **Chat destination for this session** chooses where to open a new chat for the current input mode. **Test a shortcut** displays WoW's current action for a key or button. With keyboard and mouse, the microphone's right-click menu also lets you lock or reset its position.
 
 ## Installation, update and removal
 
-- **CurseForge**. Select the **Forever** installation of World of Warcraft and install Talking Forever. Voice dictation also requires the matching Windows companion. Extract its separate ZIP and run `TalkingForever.exe`.
-- **Addon installation**. Copy the `TalkingForever` addon folder from the release's source archive into the Forever client's `Interface/AddOns` folder. The final path is `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc`.
+- **CurseForge**. Select the **Forever** installation of World of Warcraft and install Talking Forever. Voice dictation also requires the matching Windows companion. Choose the installer or portable ZIP on the [Windows companion releases page](https://github.com/trevonerd/talking-forever/releases).
+- **Addon installation**. Copy the `TalkingForever` addon folder from the addon ZIP into the Forever client's `Interface/AddOns` folder. The final path is `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc`.
 - **Windows companion**. Run the setup and choose English or Italian. Setup installs for your Windows account and offers the Balanced model download and a desktop shortcut. The Start menu shortcut is included. To use the portable ZIP, extract the full folder outside AddOns and open `TalkingForever.exe` there. If launch at Windows sign-in was enabled, setup points it at the installed copy.
 - **Scripted installation**. The source package includes install-addon.ps1. Its optional -Client argument accepts the path to the _forever_ client. It verifies the product and installed files. It updates only the listed addon files.
 - **Update**. The companion checks GitHub at startup and predownloads the latest setup when a newer stable version is available. Use **Settings → Advanced → Updates → Check for updates** at any time. Click **Install update** on the dashboard, in Advanced settings or in the notification area to open the verified setup. Setup updates its existing installation or installs a copy in Start when opened from the portable app. To stay portable, replace the portable folder with the latest ZIP. Replace the addon folder separately and restart WoW.
 - **Uninstall**. Exit the tray app. Remove an installed companion from Windows **Installed apps**, or disable launch at sign-in and remove the portable folder. To remove the addon, delete its `TalkingForever` directory from `AddOns`. User preferences, downloaded model cache and timing logs reside in `%LOCALAPPDATA%\TalkingForever`. WoW stores TalkingForeverDB in its usual account SavedVariables.
-- **Troubleshooting**. If the microphone is hidden, open **/tf** and check **Hide floating microphone**. If dictation fails, confirm the companion is running and check the Windows input and microphone permissions. For a model download or checksum error, connect to the internet, re-select the model and save to retry. If a download fails during setup, clear the Balanced model checkbox and let the companion download it when you open the app.
+- **Troubleshooting**. If the microphone is hidden, check **Hide floating microphone** in the addon settings. If dictation fails, confirm the companion is running and check the Windows input and microphone permissions. For a model download or checksum error, connect to the internet, re-select the model and save to retry. If a download fails during setup, clear the Balanced model checkbox and let the companion download it when you open the app.
 
 See [the feasibility review](Research.md) for the feasibility matrix, [the development guide](Development.md) for architecture and builds, and [the validation notes](Validation.md) for test evidence and in-game checks. Original code is MIT licensed. Third-party notices and model attribution accompany the Windows build.
