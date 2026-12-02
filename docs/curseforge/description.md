@@ -2,7 +2,7 @@
 
 Dictate a message in World of Warcraft: Forever. Your words appear in the chat box, where you can edit them before sending. To translate a message, choose the language you want other players to read.
 
-Use the 1.0.6 addon with the matching Windows x64 companion on Forever 1.60.1. Install the addon in your Forever profile and run the companion outside the game folder. Type `/tf setup` in WoW for the download address.
+Use the 1.0.7 addon with the matching Windows x64 companion on Forever 1.60.1. Install the addon in your Forever profile and run the companion outside the game folder. Type `/tf setup` in WoW for the download address.
 
 ## Controller
 
@@ -18,7 +18,7 @@ Use the D-pad to choose a destination. On the Xbox layout, A uses it once, X kee
 
 On first launch, choose how you want to talk and which controls to use. With the new defaults, hold F6 to talk, press F7 to discard the current phrase, or press F8 to toggle continuous listening. Updates keep your saved shortcuts.
 
-Right-click the floating microphone to choose a channel. Middle-click it to cancel a phrase. To dictate a character whisper in WIM, click the recipient’s typing box first.
+Right-click the floating microphone to choose a channel. Middle-click it to cancel a phrase. Click the typing box in WIM and use your usual dictation shortcut. The focused whisper takes priority over the selected channel, including multiline WIM conversations and WIM Battle.net whispers with an identified recipient.
 
 ## Microphone and downloads
 

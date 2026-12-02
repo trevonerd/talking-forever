@@ -23,9 +23,9 @@ The companion verifies the chat after pasting. If text does not fit, it stops an
 
 Each login or UI reload starts with **Choose each time**. To keep a destination for the session, choose it in the addon settings. **Last chat used** reopens the most recent channel or whisper from this login. If it is unavailable, the addon asks again. Drag the minimap microphone around the rim to move it.
 
-### WIM character whispers
+### WIM whispers
 
-When WIM is enabled, focus the typing box in the character conversation you want and dictate as usual. The companion checks the same recipient before pasting and before automatic sending. WIM handles Enter and its own focus setting. When WIM's whisper interception is enabled, a new character whisper also opens there. This integration covers character whispers.
+Click the typing box in the WIM conversation and use your usual dictation shortcut. The focused conversation takes priority over the selected channel. Character whispers and WIM Battle.net whispers with an identified account are supported. The companion checks the recipient before pasting and before automatic sending. WIM handles Enter and its own focus setting. When WIM's whisper interception is enabled, a new character whisper also opens there.
 
 ## Controller
 

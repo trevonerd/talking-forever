@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7
+
+- The focused whisper takes priority over the selected channel, including multiline WIM conversations and WIM Battle.net whispers with an identified recipient.
+
 ## 1.0.6
 
 - Shorten the Gamepad bar labels to TF P (push-to-talk) and TF C (continuous listening). Existing voice macros are renamed in place when the new name is free.

@@ -5,29 +5,39 @@ local function readable(value)
 end
 local function whisperWindow(box)
     if not WIM or not WIM.db or not WIM.db.enabled or not box or not box.GetParent then return end
-    local window=box:GetParent()
-    if window and window.type=="whisper" and not window.isBN and window.widgets and window.widgets.msg_box==box then
+    -- WIM's multiline skin reparents the input to a scroll frame.
+    local window=box.parentWindow or box:GetParent()
+    if window and window.type=="whisper" and window.widgets and window.widgets.msg_box==box then
         return window
     end
 end
 
 function TF.activeChatBox()
-    local focus=WIM and WIM.EditBoxInFocus
+    local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    if not GetCurrentKeyBoardFocus then focus=WIM and WIM.EditBoxInFocus end
     if whisperWindow(focus) and focus:HasFocus() and focus:IsVisible() then return focus end
+    if focus and focus.chatFrame and focus.chatFrame.editBox==focus and focus.GetChatType then return focus end
     local box=ChatFrameUtil.GetActiveWindow()
-    if box and box.GetChatType then return box end
+    if box and box.GetChatType and (not focus or focus==box) then return box end
 end
 
 local function context(box)
     local window=whisperWindow(box)
     if window then
+        if window.isBN then
+            local id=window.bn and window.bn.id
+            if readable(id) and type(id)=="number" and id>0 then
+                return {kind="BN_WHISPER",target=id,wim=true,window=window}
+            end
+            return
+        end
         local target=window.theUser
         if readable(target) and type(target)=="string" and target~="" then return {kind="WHISPER",target=target,wim=true} end
         return
     end
     if not box.GetChatType then return end
     local kind = box:GetChatType()
-    if not readable(kind) or not TF.labels[kind] then return end
+    if not readable(kind) or not TF.labels[kind] or kind=="BN_WHISPER" then return end
     local dest = {kind=kind}
     if kind == "WHISPER" then
         dest.target = box:GetTellTarget()
@@ -54,6 +64,10 @@ function TF.available(dest)
     if kind == "CHANNEL" then
         local id, name = GetChannelName(dest.target or "")
         return readable(id) and readable(name) and id and id > 0 and name == dest.target
+    elseif kind == "BN_WHISPER" then
+        local box=dest.window and dest.window.widgets and dest.window.widgets.msg_box
+        local actual=box and context(box)
+        return actual and actual.kind==kind and actual.target==dest.target
     elseif kind == "WHISPER" then return readable(dest.target) and type(dest.target) == "string" and dest.target ~= ""
     elseif kind == "PARTY" then return IsInGroup(LE_PARTY_CATEGORY_HOME)
     elseif kind == "RAID" then return IsInRaid(LE_PARTY_CATEGORY_HOME)
@@ -100,11 +114,12 @@ local function prepare(dest)
         if TF.prepareAppend then TF.prepareAppend(active) end
         return
     end
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
     dest = TF.resolveDestination(dest)
     if not dest then TF.choose(); return end
-    if not TF.padMode() and dest.kind=="WHISPER" and WIM and WIM.db and WIM.db.enabled and WIM.GetWhisperWindowByUser and
-        (dest.wim or WIM.db.pop_rules and WIM.db.pop_rules.whisper and WIM.db.pop_rules.whisper.intercept) then
-        local window=WIM.GetWhisperWindowByUser(dest.target)
+    if dest.kind=="BN_WHISPER" or (dest.kind=="WHISPER" and WIM and WIM.db and WIM.db.enabled and WIM.GetWhisperWindowByUser and
+        (dest.wim or WIM.db.pop_rules and WIM.db.pop_rules.whisper and WIM.db.pop_rules.whisper.intercept)) then
+        local window=dest.window or WIM.GetWhisperWindowByUser(dest.target)
         local box=window and window.widgets and window.widgets.msg_box
         if whisperWindow(box)~=window or not box or not readable(box:GetText()) or box:GetText()~="" then
             TF.notice("Open the intended chat yourself to preserve its draft.", "Apri la chat desiderata per mantenere la bozza.")

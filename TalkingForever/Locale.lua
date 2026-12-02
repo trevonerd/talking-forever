@@ -8,7 +8,7 @@ TF.labels = {
     ASK=TF.t("Choose each time","Scegli ogni volta"), LAST=TF.t("Last chat used","Ultima chat usata"),
     SAY=SAY or "Say", YELL=YELL or "Yell", PARTY=PARTY or "Party", RAID=RAID or "Raid",
     GUILD=GUILD or "Guild", OFFICER=OFFICER or "Officer", INSTANCE_CHAT=INSTANCE or "Instance",
-    WHISPER=WHISPER or "Whisper", CHANNEL=CHANNEL or "Channel",
+    WHISPER=WHISPER or "Whisper", BN_WHISPER="Battle.net", CHANNEL=CHANNEL or "Channel",
 }
 function TF.notice(en,it)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffcc66Talking Forever|r  " .. TF.t(en,it or en))

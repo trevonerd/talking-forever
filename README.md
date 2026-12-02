@@ -10,7 +10,7 @@ Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, 
 
 ## Install
 
-Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.6.
+Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.7.
 
 1. Install Talking Forever in the Forever profile on CurseForge. For a manual install, extract the addon ZIP so `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc` exists.
 2. Run the Windows setup or extract the portable ZIP outside the game directory and open `TalkingForever.exe`. The app and installer are available in English and Italian.
@@ -37,7 +37,7 @@ On first launch, choose hold-to-talk or continuous listening. Press the key, mou
 | Toggle continuous listening | F8 |
 | Cancel the phrase being recorded | F7 |
 
-Right-click either microphone to choose the chat channel. For a WIM character whisper, click the typing box for that recipient before dictating. The companion's **Edit shortcuts** menu lets you change keyboard, mouse, and controller bindings.
+Right-click either microphone to choose the chat channel. Click the typing box in WIM and use your usual dictation shortcut. The focused whisper takes priority over the selected channel, including multiline WIM conversations and WIM Battle.net whispers with an identified recipient. The companion's **Edit shortcuts** menu lets you change keyboard, mouse, and controller bindings.
 
 In continuous mode, phrases build up in one draft. Turn on **Send each phrase in continuous mode** in **Settings → Speech** if you want to send each phrase separately. Automatic sending is off by default in both modes.
 

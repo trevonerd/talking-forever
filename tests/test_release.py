@@ -465,14 +465,16 @@ class AddonTests(unittest.TestCase):
             if name!="Interface.lua": loader("TalkingForever",l.globals().ns)
         l.execute("ns.db={enabled=true,destination='ASK'}; ns.choose=function() asked=true end")
 
-    def test_wim_whisper_uses_only_the_verified_character_window(self):
+    def test_wim_whisper_tracks_the_focused_recipient(self):
         self.lua.execute("""
             ns.companionReady=true
             local edit=setmetatable({value=''}, {__index=box})
             edit.GetChatType=false
             local win={type='whisper', theUser='Alba', widgets={msg_box=edit}}
-            function edit:GetParent() return win end
-            function edit:SetFocus() self.focus=true; WIM.EditBoxInFocus=self end
+            edit.parentWindow=win
+            local scroll={parentWindow=win}
+            function edit:GetParent() return scroll end
+            function edit:SetFocus() self.focus=true end
             function win:Pop(show,focus) assert(show and focus); edit:SetFocus() end
             function GetCurrentKeyBoardFocus() return edit.focus and edit end
             WIM={db={enabled=true,pop_rules={whisper={intercept=true}}},
@@ -495,8 +497,20 @@ class AddonTests(unittest.TestCase):
             local changed,_,_,_,_,newDest=ns.draftStatus()
             assert(changed~=replaced and newDest~=dest)
             win.isBN=true; assert(ns.draftStatus()==nil)
+            ns.prepare({kind='SAY'}); assert(not box.focus)
+            win.bn={id=42}
+            local bn,_,_,_,_,bnDest,_,bnRoute=ns.draftStatus()
+            assert(bn and bnDest~=newDest and bnRoute.kind=='BN_WHISPER')
+            win.bn.id=43
+            assert(not ns.available(bnRoute) and ns.draftStatus()~=bn)
             WIM.db.enabled=false; edit.focus=false
             ns.prepare({kind='SAY'}); assert(box.focus and box.k=='SAY')
+            box.k,box.to='WHISPER','Alba'
+            box.chatFrame.editBox=box
+            ChatFrameUtil.GetActiveWindow=function() return nil end
+            GetCurrentKeyBoardFocus=function() return box end
+            ns.prepare({kind='SAY'})
+            assert(select(8,ns.draftStatus()).target=='Alba' and box.k=='WHISPER')
         """)
 
     def test_native_ui_initializes_in_both_locales(self):
@@ -693,7 +707,7 @@ class AddonTests(unittest.TestCase):
               assert(not mic.shown and not map.shown)
               loader.scripts.OnEvent(loader,'PLAYER_LOGIN')
               inCombat=true; timers[5](); assert(#messages==0 and not setupPopup)
-              inCombat=false; keyboardFocus=true; timers[30]()
+              inCombat=false; keyboardFocus={}; timers[30]()
               assert(#messages==1 and keyboardFocus and not setupPopup and setupShows==0)
               keyboardFocus=nil; SlashCmdList.TALKINGFOREVER('setup')
               local setupDef=StaticPopupDialogs[setupPopup.key]
@@ -705,7 +719,7 @@ class AddonTests(unittest.TestCase):
               SlashCmdList.TALKINGFOREVER('setup'); assert(setupPopup and setupEdit.text==url)
               SlashCmdList.TALKINGFOREVER('setup'); assert(setupShows==2)
               bindingOwner.scripts.OnEvent(); timers[0]()
-              keyboardFocus=true; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
+              keyboardFocus={}; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
               keyboardFocus=nil; TalkingForeverDB.hideMap=locale=='itIT'
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
               assert(not setupPopup)
@@ -720,7 +734,7 @@ class AddonTests(unittest.TestCase):
               assert(signalTiles[1].active and not signalTiles[19].active)
               draftBytes=3; watcher.scripts.OnUpdate(watcher,.13)
               assert(signalTiles[19].active)
-              draftBytes=0; keyboardFocus=true; watcher.scripts.OnUpdate(watcher,.13)
+              draftBytes=0; keyboardFocus={}; watcher.scripts.OnUpdate(watcher,.13)
               assert(signalTiles[19].active)
               keyboardFocus=nil; InputUtil=nil; ns.draftStatus=originalStatus
               WorldMapFrame={IsShown=function() return worldMapOpen end}
