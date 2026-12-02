@@ -2,6 +2,7 @@
 
 ## 1.0.6
 
+- Shorten the Gamepad bar labels to TF P (push-to-talk) and TF C (continuous listening). Existing voice macros are renamed in place when the new name is free.
 - Choose talk and cancel controls in the Windows companion on first launch. Existing profiles keep their shortcuts across updates. New keyboard defaults are F6 for push-to-talk, F7 for cancel and F8 for continuous listening.
 - Keep push-to-talk cancelled when the player releases the cancel shortcut before the talk button.
 - Show the GitHub Releases address in the in-game setup command.

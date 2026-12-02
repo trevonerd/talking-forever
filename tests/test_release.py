@@ -580,7 +580,7 @@ class AddonTests(unittest.TestCase):
                 local f={scripts={},events={},shown=true}
                 function f:SetText(v) self.text=v; if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
                   if v=="Prepare action" or v=="Prepara azione" then gamepadButtons[self.point[3]]=self end
-                  if type(v)=="string" and v:find('TF Push-to-Talk',1,true) then gamepadMessage=v end
+                  if type(v)=="string" and v:find('TF P',1,true) then gamepadMessage=v end
                   if v=="Stop listening" or v=="Termina ascolto" then stopListening=self end
                   if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end
                   if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end end
@@ -861,7 +861,7 @@ class AddonTests(unittest.TestCase):
                    return #macros
                end
                function EditMacro(index,name,icon,body)
-                   assert(not name)
+                   if name then macros[index].name=name end
                    if icon then macros[index].icon=icon end
                    macros[index].body=body
                    return index
@@ -891,8 +891,11 @@ class AddonTests(unittest.TestCase):
                assert(#macros==0)
                inCombat=false; ptt.scripts.OnClick()
                local pttMarker='# Talking Forever: Push-to-Talk'
-               assert(#macros==1 and macros[1].body==pttMarker and gamepadMessage:find('TF Push-to-Talk',1,true))
+               assert(#macros==1 and macros[1].body==pttMarker and gamepadMessage:find('TF P',1,true))
                assert(macros[1].icon==1035050)
+               macros[1].name='TF Push-to-Talk'
+               ptt.scripts.OnClick()
+               assert(#macros==1 and macros[1].name=='TF P' and macros[1].body==pttMarker)
                macros[1].icon=0
                ptt.scripts.OnClick()
                assert(macros[1].icon==1035050)

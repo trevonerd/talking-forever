@@ -154,8 +154,8 @@ function TalkingForever_Settings()
 end
 
 local gamepadMacros={
-    ptt={name="TF Push-to-Talk",command="gamepadptt",marker="# Talking Forever: Push-to-Talk",icon=1035050},
-    continuous={name="TF Continuous",command="gamepadcontinuous",marker="# Talking Forever: Continuous",icon=134331},
+    ptt={name="TF P",previous="TF Push-to-Talk",command="gamepadptt",marker="# Talking Forever: Push-to-Talk",icon=1035050},
+    continuous={name="TF C",previous="TF Continuous",command="gamepadcontinuous",marker="# Talking Forever: Continuous",icon=134331},
 }
 local oldGamepadIcon="Interface\\AddOns\\TalkingForever\\Microphone"
 local hookedBar, heldIndex, heldDevice, heldButton, gamepadListening
@@ -167,6 +167,16 @@ local function actionMacro(index)
     if index and index>0 then
         local body=GetMacroBody(index)
         if body then return body:match("^%s*(.-)%s*$") end
+    end
+end
+local function migrateGamepadMacro(spec)
+    if InCombatLockdown() or not (GetMacroIndexByName and EditMacro and GetMacroBody) then return end
+    if (GetMacroIndexByName(spec.name) or 0)>0 then return end
+    local index=GetMacroIndexByName(spec.previous)
+    local body=actionMacro(index)
+    if body==spec.marker or body=="/tf "..spec.command then
+        local ok=pcall(EditMacro,index,spec.name,nil,spec.marker)
+        return ok and (GetMacroIndexByName(spec.name) or 0)>0
     end
 end
 local function trackHeldButton(index)
@@ -217,6 +227,9 @@ local function prepareGamepadAction(action)
         return t("Gamepad actions are unavailable in this WoW session.","Le azioni Gamepad non sono disponibili in questa sessione di WoW.")
     end
     local spec=gamepadMacros[action]
+    if migrateGamepadMacro(spec)==false then
+        return t("WoW could not rename the Gamepad macro.","WoW non ha potuto rinominare la macro Gamepad.")
+    end
     local body=spec.marker
     local index=GetMacroIndexByName(spec.name)
     if index and index>0 then
@@ -743,6 +756,7 @@ events:SetScript("OnEvent",function(_,event,name)
     if event=="ADDON_LOADED" and name==addonName then setup()
     elseif event=="ADDON_LOADED" and name=="Blizzard_GamepadActionBars" then hookGamepadBar()
     elseif event=="PLAYER_LOGIN" then
+        for _,spec in pairs(gamepadMacros) do migrateGamepadMacro(spec) end
         hookGamepadBar()
         C_Timer.After(gamepadMode() and 15 or 5,remindSetup)
     elseif event=="PLAYER_REGEN_DISABLED" then
