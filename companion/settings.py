@@ -8,7 +8,7 @@ HOME = Path(os.environ["LOCALAPPDATA"]) / "TalkingForever"
 DEFAULT = dict(profile="Balanced", backend="CPU", language="auto", target="off",
                device="", pause_ms=750, floor_db=-48, mode="Always",
                ui="en", debug=False, ptt_auto_send=False, continuous_auto_send=False,
-               key_ptt="Mouse4", key_always="Ctrl+Space", key_cancel="Ctrl+Shift+M",
+               key_ptt="F6", key_always="F8", key_cancel="F7",
                pad_ptt="", pad_always="", pad_cancel="")
 
 def validate(cfg):
@@ -31,7 +31,8 @@ def validate(cfg):
 def load():
     try:
         data=json.loads((HOME/"settings.json").read_text(encoding="utf8"))
-        cfg={k:data.get(k,v) for k,v in DEFAULT.items()}
+        legacy_defaults=dict(DEFAULT,key_ptt="Mouse4",key_always="Ctrl+Space",key_cancel="Ctrl+Shift+M")
+        cfg={k:data.get(k,v) for k,v in legacy_defaults.items()}
         for prefix in ("key_","pad_"):
             if prefix+"cancel" not in data and prefix+"mute" in data:
                 cfg[prefix+"cancel"]=data[prefix+"mute"]

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.6
+
+- Choose talk and cancel controls in the Windows companion on first launch. Existing profiles keep their shortcuts across updates. New keyboard defaults are F6 for push-to-talk, F7 for cancel and F8 for continuous listening.
+- Keep push-to-talk cancelled when the player releases the cancel shortcut before the talk button.
+- Show the GitHub Releases address in the in-game setup command.
+
+## 1.0.5
+
+- Keep the connection signal inside the visible game window when WoW extends past the display.
+- Use Gamepad actions with the native macro assignment menu and keep addon settings, setup notices and destination controls out of Blizzard's Gamepad popup and menu flows.
+- Give prepared Gamepad macros distinct built-in icons and support dragging them onto empty slots from WoW's Macros window.
+
+## 1.0.4
+
+- Prepare **Hold to talk** and **Continuous listening** from the addon settings and assign them through WoW Forever’s native Gamepad macro menu. The actions use their respective automatic send preferences in the companion.
+
 ## 1.0.3
 
 - WoW opens a popup with a copyable link if the Windows companion isn't detected at login. Use `/tf setup` to reopen it.

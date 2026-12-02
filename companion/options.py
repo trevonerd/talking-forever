@@ -213,3 +213,107 @@ class Options:
         self.app.learn=None
         self.app.dialog=None
         self.win.destroy()
+
+class ControlSetup:
+    def __init__(self, app):
+        from platform_win import ACTION_NAMES
+        self.app, self.t = app, app.t
+        self.win = tk.Toplevel(app.root)
+        self.win.title(self.t("Set up voice controls", "Configura i comandi vocali"))
+        self.win.transient(app.root)
+        self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.grab_set()
+        frame = ttk.Frame(self.win, padding=18)
+        frame.pack(fill="both", expand=True)
+        self.cfg = app.cfg.copy()
+        ttk.Label(frame, text=self.t("How do you want to talk?", "Come vuoi parlare?")).pack(anchor="w")
+        self.mode = ttk.Combobox(frame, state="readonly", values=[
+            self.t(*ACTION_NAMES["ptt"]), self.t(*ACTION_NAMES["always"])])
+        self.mode.current(0)
+        self.mode.pack(fill="x", pady=(3, 10))
+        self.buttons = {}
+        self.chosen = {}
+        for role, label in (("talk", self.t("Talk", "Parla")), ("cancel", self.t("Cancel this phrase", "Annulla questa frase"))):
+            ttk.Label(frame, text=label).pack(anchor="w")
+            button = ttk.Button(frame, command=lambda r=role: self.learn(r))
+            button.pack(fill="x", pady=(2, 8))
+            self.buttons[role] = button
+        self.hint = ttk.Label(frame, wraplength=360)
+        self.hint.pack(anchor="w", pady=6)
+        self.mode.bind("<<ComboboxSelected>>", self.refresh)
+        self.refresh()
+        footer = ttk.Frame(frame)
+        footer.pack(fill="x")
+        ttk.Button(footer, text=self.t("Use defaults", "Usa i predefiniti"),
+                   command=lambda: self.save(defaults=True)).pack(side="left")
+        ttk.Button(footer, text=self.t("Save", "Salva"), command=self.save).pack(side="right")
+        self.mode.focus_set()
+
+    def action(self, role):
+        return ("ptt" if self.mode.current() == 0 else "always") if role == "talk" else "cancel"
+
+    def refresh(self, event=None):
+        self.app.learn = None
+        for role, button in self.buttons.items():
+            action = self.action(role)
+            prefix, value = self.chosen.get(action, ("key_", self.cfg["key_" + action]))
+            button.configure(text=("Controller · " if prefix == "pad_" else "") + value)
+        self.hint.configure(text=self.t("Select a control, then press a key or controller button. Choose a cancel button you can reach while talking.",
+                                        "Seleziona un comando, poi premi un tasto o un pulsante del controller. Scegli un tasto Annulla raggiungibile mentre parli."))
+
+    def learn(self, role):
+        import os
+        from platform_win import validate_bindings
+        self.hint.configure(text=self.t("Press one key or controller button.", "Premi un tasto o un pulsante del controller."))
+        armed = False
+        def capture(pads):
+            nonlocal armed
+            if self.app.fg.pid != os.getpid() or not self.win.focus_displayof():
+                armed = False
+                return
+            keys = [("key_", name) for name, vk in KEYS.items() if key_state(vk) & 0x8000]
+            pressed = keys + [("pad_", name) for name in set().union(*pads)]
+            if not pressed:
+                armed = True
+                return
+            if not armed or len(pressed) != 1:
+                return
+            armed = False
+            prefix, value = pressed[0]
+            if prefix == "key_" and value in MODIFIERS:
+                return
+            action = self.action(role)
+            candidate = {**self.chosen, action: (prefix, value)}
+            try:
+                validate_bindings(self.configured(candidate))
+            except ValueError:
+                self.hint.configure(text=self.t("Already assigned. Press a different control.", "Già assegnato. Premi un altro tasto."))
+                return
+            self.chosen = candidate
+            self.app.pad_previous = set().union(*pads)
+            self.refresh()
+        self.app.learn = capture
+
+    def configured(self, chosen):
+        cfg = self.cfg.copy()
+        for role in self.buttons:
+            action = self.action(role)
+            if action in chosen:
+                prefix, value = chosen[action]
+                cfg[prefix + action] = value
+        cfg["mode"] = "PTT" if self.mode.current() == 0 else "Always"
+        return cfg
+
+    def save(self, defaults=False):
+        cfg = self.cfg.copy() if defaults else self.configured(self.chosen)
+        try:
+            settings.save(cfg)
+        except (OSError, ValueError) as err:
+            messagebox.showerror("Talking Forever", str(err), parent=self.win)
+            return
+        self.app.cfg = self.app.session.cfg = cfg
+        self.app.learn = self.app.dialog = None
+        self.win.destroy()
+
+    def close(self):
+        self.app.close()

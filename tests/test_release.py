@@ -107,8 +107,59 @@ class Recognition(unittest.TestCase):
         self.assertEqual(result,"Hello.")
 
 class Controls(unittest.TestCase):
+    def test_first_run_setup_and_saved_profile(self):
+        import tkinter as tk
+        from options import ControlSetup
+        with tempfile.TemporaryDirectory() as d, patch.object(settings, "HOME", Path(d)):
+            cfg, repaired = settings.load()
+            self.assertFalse(repaired)
+            root = tk.Tk()
+            self.addCleanup(root.destroy)
+            app = Mock(root=root, cfg=cfg, t=lambda en, it: en)
+            setup = ControlSetup(app)
+            setup.win.focus_force()
+            root.update()
+            import os
+            app.fg.pid = os.getpid()
+            with patch("options.key_state", return_value=0):
+                for role, button in (("talk", "LB"), ("cancel", "RS")):
+                    setup.learn(role)
+                    app.learn([{"A"}])
+                    self.assertIsNotNone(app.learn)
+                    app.learn([set()])
+                    if role == "cancel":
+                        app.learn([{"LB"}])
+                        self.assertIsNotNone(app.learn)
+                        app.learn([set()])
+                    app.learn([{button}])
+                    self.assertIsNone(app.learn)
+            setup.save()
+            saved, repaired = settings.load()
+            self.assertFalse(repaired)
+            self.assertEqual((saved["pad_ptt"], saved["pad_cancel"], saved["mode"]), ("LB", "RS", "PTT"))
+            self.assertEqual(saved, app.session.cfg)
+
+    def test_wizard_defaults_and_legacy_shortcuts(self):
+        import tkinter as tk
+        from options import ControlSetup
+        with tempfile.TemporaryDirectory() as d, patch.object(settings, "HOME", Path(d)):
+            root = tk.Tk()
+            self.addCleanup(root.destroy)
+            cfg, _ = settings.load()
+            app = Mock(root=root, cfg=cfg, t=lambda en, it: en)
+            setup = ControlSetup(app)
+            setup.mode.current(1)
+            setup.chosen = {"always": ("key_", "F9"), "cancel": ("key_", "F10")}
+            self.assertEqual(setup.configured(setup.chosen)["key_always"], "F9")
+            setup.save(defaults=True)
+            saved, _ = settings.load()
+            self.assertEqual([saved["key_"+a] for a in win.ACTIONS], ["F6", "F8", "F7"])
+            (Path(d)/"settings.json").write_text('{"key_ptt":"Mouse5"}')
+            legacy, _ = settings.load()
+            self.assertEqual([legacy["key_"+a] for a in win.ACTIONS], ["Mouse5", "Ctrl+Space", "Ctrl+Shift+M"])
+
     def test_invalid_or_overlapping_bindings(self):
-        for values in ({"pad_ptt":"LB+RB","pad_cancel":"LB"},{"key_cancel":"Mouse4"},
+        for values in ({"pad_ptt":"LB+RB","pad_cancel":"LB"},{"key_cancel":settings.DEFAULT["key_ptt"]},
                        {"key_ptt":"Alt"},{"key_ptt":"F99"},{"pad_ptt":"B0"},{"pause_ms":2}):
             with self.assertRaises(ValueError): settings.validate(dict(settings.DEFAULT,**values))
 
@@ -148,6 +199,24 @@ class Controls(unittest.TestCase):
         self.assertTrue(poll([], [0x11,5]))
         self.assertFalse(poll([], [0x11,5,0x10]))
         self.assertFalse(poll([],[]))
+
+    def test_cancel_modifiers_do_not_release_and_restart_held_mouse_ptt(self):
+        inputs = win.Inputs.__new__(win.Inputs)
+        inputs.held_talk_key = None
+        inputs.pads = Mock()
+        inputs.pads.poll.return_value = ([], False)
+        cfg = dict(settings.DEFAULT, key_ptt="Mouse5", key_cancel="Ctrl+Shift+M")
+        def poll(*names):
+            down = {win.KEYS[name] for name in names}
+            with patch.object(win, "key_state", side_effect=lambda vk: 0x8000 if vk in down else 0):
+                return inputs.poll(cfg)[0]
+        self.assertFalse(poll("Ctrl", "Mouse5")["ptt"])
+        self.assertTrue(poll("Mouse5")["ptt"])
+        self.assertTrue(poll("Mouse5", "Ctrl")["ptt"])
+        actions = poll("Mouse5", "Ctrl", "Shift", "M")
+        self.assertTrue(actions["ptt"] and actions["cancel"])
+        self.assertTrue(poll("Mouse5")["ptt"])
+        self.assertFalse(poll()["ptt"])
 
     def test_alt_tab_suspends_capture_and_preserves_queue(self):
         a=Mock()

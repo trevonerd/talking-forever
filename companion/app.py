@@ -151,7 +151,7 @@ class App:
             self.update_row.pack(fill="x",after=self.rule,pady=(10,0))
         else:
             self.update_row.pack_forget()
-        if self.dialog:
+        if hasattr(self.dialog,"render_updates"):
             self.dialog.render_updates()
 
     def install_update(self):
@@ -671,7 +671,7 @@ class App:
             if count and not widget.instate(["disabled"]):
                 widget.current((widget.current()+(1 if "Right" in just else -1))%count)
                 widget.event_generate("<<ComboboxSelected>>")
-        elif just & {"LB","RB"} and self.dialog:
+        elif just & {"LB","RB"} and hasattr(self.dialog,"tabs"):
             tabs=self.dialog.tabs
             tabs.select((tabs.index("current")+(1 if "RB" in just else -1))%len(tabs.tabs()))
             tabs.focus_set()
@@ -703,7 +703,12 @@ def main():
         return
     root=tk.Tk()
     if "--tray" in sys.argv: root.withdraw()
+    first_run=not (settings.HOME/"settings.json").exists()
     app=App(root)
+    if first_run:
+        from options import ControlSetup
+        root.deiconify()
+        app.dialog=ControlSetup(app)
     if app.cfg["debug"]:
         settings.HOME.mkdir(exist_ok=True,parents=True)
         logging.basicConfig(filename=settings.HOME/"timings.log",level=logging.INFO)

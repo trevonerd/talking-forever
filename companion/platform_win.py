@@ -148,6 +148,7 @@ def validate_bindings(config):
 class Inputs:
     def __init__(self):
         self.pads = Pads()
+        self.held_talk_key = None
 
     def poll(self, cfg):
         pads, lost = self.pads.poll()
@@ -156,7 +157,14 @@ class Inputs:
         for action in ACTIONS:
             keys = parse_keys(cfg["key_"+action])
             pad = set(cfg["pad_"+action].split("+")) if cfg["pad_"+action] else set()
-            actions[action] = bool((keys and keys & MODIFIERS == modifiers and
-                                    all(key_state(KEYS[k]) & 0x8000 for k in keys)) or
+            down = bool(keys) and all(key_state(KEYS[k]) & 0x8000 for k in keys)
+            keyboard = down and keys & MODIFIERS == modifiers
+            if action == "ptt" and not keys & MODIFIERS:
+                # A cancel shortcut can add modifiers while the talk button is still down.
+                keyboard = keyboard or (down and self.held_talk_key == keys)
+                self.held_talk_key = keys if keyboard else None
+            elif action == "ptt":
+                self.held_talk_key = None
+            actions[action] = bool(keyboard or
                                    (pad and any(pad <= p for p in pads)))
         return actions, pads, lost
