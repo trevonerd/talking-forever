@@ -44,7 +44,7 @@ def tree(folder,prefix):
         if rel.parts[0]!="models" and src.is_file() and "__pycache__" not in rel.parts and src.suffix!=".pyc":
             yield src,Path(prefix)/rel
 
-files=("TalkingForever.toc","Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua","Bindings.xml","Microphone.tga","MicrophoneGlyph.tga","LICENSE")
+files=("TalkingForever.toc","Locale.lua","Draft.lua","VoiceDraft.lua","PadDestination.lua","Interface.lua","Bindings.xml","Microphone.tga","MicrophoneGlyph.tga","LICENSE")
 archive(args.release/f"TalkingForever-{version}-addon.zip",
         [(addon/f,Path("TalkingForever")/f) for f in files])
 if not args.addon_only:

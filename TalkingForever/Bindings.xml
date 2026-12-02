@@ -1,6 +1,6 @@
 <Bindings>
-  <Binding name="TALKINGFOREVER_DRAFT" header="TALKINGFOREVER">TalkingForever_OpenDraft()</Binding>
-  <Binding name="TALKINGFOREVER_SETTINGS" header="TALKINGFOREVER">TalkingForever_Settings()</Binding>
+  <Binding name="TALKINGFOREVER_DRAFT" category="BINDING_HEADER_TALKINGFOREVER">TalkingForever_OpenDraft()</Binding>
+  <Binding name="TALKINGFOREVER_SETTINGS" category="BINDING_HEADER_TALKINGFOREVER">TalkingForever_Settings()</Binding>
   <Binding name="TALKINGFOREVER_COMPANION" hidden="true">TalkingForever_ConfirmCompanion()</Binding>
   <Binding name="TALKINGFOREVER_REPEAT" hidden="true">TalkingForever_RepeatDraft()</Binding>
 </Bindings>

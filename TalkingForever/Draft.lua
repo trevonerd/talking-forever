@@ -76,6 +76,13 @@ function TF.resolveDestination(dest)
     if TF.available(dest) then return dest end
 end
 
+local function setDestination(box,dest)
+    box:SetChatType(dest.kind)
+    if dest.kind == "WHISPER" then box:SetTellTarget(dest.target)
+    elseif dest.kind == "CHANNEL" then box:SetChannelTarget(dest.target) end
+    box:UpdateHeader()
+end
+
 local function prepare(dest)
     if not TF.db.enabled then return end
     if InCombatLockdown() then
@@ -95,7 +102,7 @@ local function prepare(dest)
     end
     dest = TF.resolveDestination(dest)
     if not dest then TF.choose(); return end
-    if dest.kind=="WHISPER" and WIM and WIM.db and WIM.db.enabled and WIM.GetWhisperWindowByUser and
+    if not TF.padMode() and dest.kind=="WHISPER" and WIM and WIM.db and WIM.db.enabled and WIM.GetWhisperWindowByUser and
         (dest.wim or WIM.db.pop_rules and WIM.db.pop_rules.whisper and WIM.db.pop_rules.whisper.intercept) then
         local window=WIM.GetWhisperWindowByUser(dest.target)
         local box=window and window.widgets and window.widgets.msg_box
@@ -114,17 +121,29 @@ local function prepare(dest)
         TF.notice("Open the intended chat yourself to preserve its draft.", "Apri la chat desiderata per mantenere la bozza.")
         return
     end
+    if TF.padMode() then
+        TF.queuePadChat(box,dest)
+        return
+    end
     ChatFrameUtil.ActivateChat(box)
     if not box:HasFocus() then return end
-    box:SetChatType(dest.kind)
-    if dest.kind == "WHISPER" then box:SetTellTarget(dest.target)
-    elseif dest.kind == "CHANNEL" then box:SetChannelTarget(dest.target) end
-    box:UpdateHeader()
+    setDestination(box,dest)
     if TF.markOpened then TF.markOpened() end
 end
+function TF.finishPadChat(box,dest)
+    if not box:HasFocus() or box~=TF.activeChatBox() or not readable(box:GetText())
+        or box:GetText()~="" or not TF.available(dest) then return end
+    setDestination(box,dest)
+    local actual=context(box)
+    if actual and actual.kind==dest.kind and actual.target==dest.target then TF.markOpened() end
+end
 TF.prepare = prepare
+function TF.defaultDestination()
+    if TF.padMode() then return TF.db.padDestination end
+    return {kind=TF.db.destination}
+end
 function TalkingForever_OpenDraft()
-    if TF.companionReady and TF.db.enabled then prepare({kind=TF.db.destination}) end
+    if TF.companionReady and TF.db.enabled then prepare(TF.defaultDestination()) end
 end
 
 function TalkingForever_RepeatDraft()

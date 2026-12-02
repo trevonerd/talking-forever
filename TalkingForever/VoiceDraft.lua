@@ -2,7 +2,7 @@
 local _, TF = ...
 local current, lastKind, lastTarget, lastText, prepared, preparedText
 local uninterrupted = false
-local reset, openedRoute
+local reset, openedRoute, padSend, lastSend
 local observed = setmetatable({}, {__mode="k"})
 local function interrupt(box)
     if current == box then
@@ -15,13 +15,21 @@ local function observe(box, wim)
     local function closed(self)
         if current == self then reset() end
     end
-    box:HookScript("OnHide", closed)
+    box:HookScript("OnHide",function(self)
+        if padSend and padSend.box==self then padSend=nil end
+        closed(self)
+    end)
     if wim then
         box:HookScript("OnEnterPressed",function(self)
             if current==self and lastText and lastText~="" and self:GetText()=="" then TF.remember(self) end
         end)
     end
-    if hooksecurefunc and box.ClearChat then hooksecurefunc(box,"ClearChat",closed) end
+    if hooksecurefunc and box.ClearChat then
+        hooksecurefunc(box,"ClearChat",function(self)
+            if padSend and padSend.box==self then padSend.cleared=true end
+            closed(self)
+        end)
+    end
     box:HookScript("OnMouseDown", interrupt)
     box:HookScript("OnKeyUp",function(self,key)
         if key=="END" and current==self and self:HasFocus() and not InCombatLockdown()
@@ -114,24 +122,74 @@ function TF.draftStatus()
     return serial,revision,bytes,math.max(0,room),flags,destination,fingerprint,route
 end
 
+-- ClearChat resets the normal draft identity, even when controller chat keeps focus.
+function TF.noteChatSend(box)
+    padSend=nil
+    lastSend=nil
+    if current~=box or not box.chatFrame then return end
+    local id,rev,used,_,flags,dest,hash=TF.draftStatus()
+    if id and current==box and used>0 and flags~=8 then
+        lastSend={box=box,id=id,rev=rev,dest=dest,used=used,hash=hash,expires=GetTime()+2}
+        if TF.padMode() then padSend=lastSend end
+    end
+end
+
 function TF.markOpened()
     openedRoute=TF.draftStatus()
 end
 
 function TF.focusPausedDraft()
-    if not current or not GetCurrentKeyBoardFocus or GetCurrentKeyBoardFocus() then return end
+    if TF.padMode() or not current or not GetCurrentKeyBoardFocus or GetCurrentKeyBoardFocus() then return end
     local _,_,_,_,flags,_,_,route=TF.draftStatus()
     if flags==8 then
         if route.wim then current:SetFocus() else ChatFrameUtil.ActivateChat(current) end
     end
 end
 
-function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
+function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
     local badge=CreateFrame("Frame",nil,UIParent)
     badge:SetFrameStrata("TOOLTIP")
     badge:Hide()
-    local tiles={}
-    for i=1,68 do tiles[i]=badge:CreateTexture(nil,"OVERLAY"); tiles[i]:Hide() end
+    -- Two bevels around the original microphone. Each metal finish has its own highlights.
+    local tiles,layout,valuesByTile,enabledTiles={},{},{},{}
+    local function edge(x,y,light)
+        layout[#layout+1]={x,y,light}
+        tiles[#layout]=badge:CreateTexture(nil,"OVERLAY")
+    end
+    for x=1,12 do
+        if x>6 then edge(x,0,true) end
+        edge(x,13,false)
+    end
+    for y=1,12 do edge(0,y,true); edge(13,y,false) end
+    for x=2,11 do edge(x,1,false); edge(x,12,true) end
+    for y=2,10 do edge(1,y,false); edge(12,y,true) end
+    local function paint(i)
+        local light=layout[i][3]
+        local r,g,b=light and 151 or 81,light and 122 or 60,light and 76 or 32
+        local v=enabledTiles[i] and valuesByTile[i]
+        if v then
+            r,b=r+8*math.floor(v/4),b+8*(v%4)
+        else
+            r,g,b=r+12,g+10,b+12
+        end
+        tiles[i]:SetColorTexture(r/255,g/255,b/255,1)
+    end
+    for i=1,#tiles do paint(i) end
+    local function showTile(i,on)
+        enabledTiles[i]=on
+        paint(i)
+    end
+    local glyph=badge:CreateTexture(nil,"ARTWORK")
+    glyph:SetTexture("Interface\\AddOns\\TalkingForever\\MicrophoneGlyph")
+    glyph:SetPoint("CENTER",badge,"CENTER",0,0)
+    local notches={}
+    -- The ends of both colour ranges double as highlights on the upper lip.
+    local finishes={{81,60,32},{105,60,56},{151,122,76},{175,122,100},{151,122,76},{105,60,56}}
+    for i,colour in ipairs(finishes) do
+        local notch=badge:CreateTexture(nil,"OVERLAY")
+        notch:SetColorTexture(colour[1]/255,colour[2]/255,colour[3]/255,1)
+        notches[i]=notch
+    end
     local bindingOwner=CreateFrame("Frame",nil,UIParent)
     local bridgeKey, bridgeAction, repeatKey
     local function bindingValid(key,action)
@@ -160,6 +218,17 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
         bridgeKey=reserve(action,TF.companionReady and 12 or 6)
         repeatKey=TF.companionReady and bridgeKey and reserve("TALKINGFOREVER_REPEAT",12)
     end
+    local nativeKey, pendingBox, pendingDest, expires
+    function TF.queuePadChat(box,dest)
+        if InCombatLockdown() or GetCurrentKeyBoardFocus() then return end
+        if not bindingValid(nativeKey,"OPENCHAT") then nativeKey=reserve("OPENCHAT",12) end
+        if nativeKey then
+            pendingBox,pendingDest,expires=box,dest,GetTime()+3
+        else
+            TF.notice("No free shortcut for native chat.","Nessuna scorciatoia libera per la chat nativa.")
+        end
+    end
+    function TF.cancelPadChat() pendingBox,pendingDest=nil,nil end
     local function canUseBinding(activeChat)
         return not InCombatLockdown() and not activeChat and GetCurrentKeyBoardFocus
             and not GetCurrentKeyBoardFocus() and bindingValid(bridgeKey,bridgeAction)
@@ -174,16 +243,16 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
     bindingOwner:RegisterEvent("PLAYER_REGEN_ENABLED")
     bindingOwner:RegisterEvent("UPDATE_BINDINGS")
     bindingOwner:SetScript("OnEvent",function() C_Timer.After(0,checkBindings) end)
-    local previous, scale, lastRows, micVisible, micBounds
+    local previous, scale, anchor, lastRows, commandsVisible, micBounds, gamepadVisible, previousGamepad
     local epoch=math.random(1,16777215)
     local commands={204,91,math.floor(epoch/65536),math.floor(epoch/256)%256,epoch%256,0,0,0,0}
     local function drawRows(values,offset)
         for row,v in ipairs(values) do
             for half=0,1 do
                 local nibble=half==0 and math.floor(v/16) or v%16
-                local r=(1+math.floor(nibble/4))*16/255
-                local g=(1+nibble%4)*16/255
-                tiles[(offset+row-1)*2+half+1]:SetColorTexture(r,g,24/255,1)
+                local i=(offset+row-1)*2+half+1
+                valuesByTile[i]=nibble
+                if enabledTiles[i] then paint(i) end
             end
         end
     end
@@ -200,34 +269,102 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
         commands[7]=(commands[7]*4+action)%256
         drawCommands()
     end
+    local gamepadSequence, gamepadActions=0,0
+    local function drawGamepad()
+        local pad={216,gamepadSequence,gamepadActions%256,math.floor(gamepadActions/256),math.floor(GetTime()*4)%256,0}
+        for i=1,5 do pad[6]=(pad[6]+i*pad[i])%251 end
+        local encoded=string.char(unpack(pad))
+        if encoded~=previousGamepad then
+            drawRows(pad,34)
+            previousGamepad=encoded
+        end
+    end
+    function TF.gamepadAction(action)
+        gamepadSequence=(gamepadSequence+1)%256
+        gamepadActions=(gamepadActions*8+action)%4096
+        if gamepadVisible then drawGamepad() end
+    end
     local function update()
+        local nativeOpen
+        if pendingBox then
+            if not TF.padMode() or not TF.db.enabled or InCombatLockdown() or GetTime()>expires
+                or not bindingValid(nativeKey,"OPENCHAT") then
+                TF.cancelPadChat()
+            elseif pendingBox:HasFocus() then
+                local box,dest=pendingBox,pendingDest
+                TF.cancelPadChat()
+                TF.finishPadChat(box,dest)
+            elseif GetCurrentKeyBoardFocus() then
+                TF.cancelPadChat()
+            else
+                nativeOpen=nativeKey
+            end
+        end
         local id,rev,used,room,flags,dest,signature,route
         if TF.companionReady then id,rev,used,room,flags,dest,signature,route=TF.draftStatus() end
         local activeChat=TF.activeChatBox()
-        local idleBinding=not id and canUseBinding(activeChat)
+        -- Controller mode can leave the native edit box visible and unfocused after sending.
+        local emptyPadChat=flags==8 and used==0 and route and not route.wim
+            and InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+            and (not activeChat or activeChat==current)
+        local idleBinding=(not id or emptyPadChat) and canUseBinding(activeChat and not emptyPadChat)
         local canConfirm=not TF.companionReady and idleBinding
         local canOpen=TF.companionReady and bridgeAction=="TALKINGFOREVER_DRAFT" and TF.db.enabled and idleBinding
         local showMic=TF.companionReady and mic and mic:IsVisible()
-        if showMic and showDestination then showDestination(route, activeChat, flags==8) end
-        if not id and not canOpen and not canConfirm and not showMic then badge:Hide(); return end
+        local showGamepad=TF.gamepadStatus and TF.gamepadStatus(activeChat,id and flags~=8)
+        if showMic and showDestination then
+            local selected=pendingDest or (TF.highlightedPadDestination and TF.highlightedPadDestination())
+            if emptyPadChat or (padSend and padSend.cleared and used==0 and TF.padMode()) then
+                showDestination(nil,false,false,selected)
+            else
+                showDestination(route,activeChat,flags==8,selected)
+            end
+        end
+        if not id and not canOpen and not canConfirm and not showMic and not showGamepad then
+            badge:Hide()
+            if mapButton then mapButton.glyph:Show() end
+            return
+        end
         local width=GetPhysicalScreenSize()
         if not width or width <= 0 then badge:Hide(); return end
         local px=UIParent:GetWidth()/width
-        if px ~= scale then
-            scale=px
+        local host=showMic and mic or (mapButton and mapButton:IsVisible() and mapButton) or Minimap or UIParent
+        if mapButton then mapButton.glyph:SetShown(host~=mapButton) end
+        if px~=scale or anchor~=host then
+            scale,anchor=px,host
             badge:ClearAllPoints()
-            badge:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",4*px,px)
-            badge:SetSize(102*px,6*px)
-            for i,tile in ipairs(tiles) do
-                tile:ClearAllPoints()
-                tile:SetPoint("TOPLEFT",badge,"TOPLEFT",math.floor((i-1)/2)*3*px,-((i-1)%2)*3*px)
-                tile:SetSize(3*px,3*px)
+            if host==UIParent then
+                badge:SetPoint("TOPRIGHT",host,"TOPRIGHT",-12*px,-12*px)
+            elseif host==mic then
+                badge:SetPoint("CENTER",host,"CENTER",-1.5,.5)
+            elseif host==mapButton then
+                badge:SetPoint("CENTER",host,"CENTER")
+            else
+                badge:SetPoint("BOTTOM",host,"BOTTOM",0,3*px)
+            end
+            badge:SetSize(42*px,42*px)
+            glyph:SetSize(28*px,28*px)
+            for i,notch in ipairs(notches) do
+                notch:ClearAllPoints()
+                notch:SetPoint("TOPLEFT",badge,"TOPLEFT",3*i*px,0)
+                notch:SetSize(3*px,3*px)
+            end
+            for i,point in ipairs(layout) do
+                tiles[i]:ClearAllPoints()
+                tiles[i]:SetPoint("TOPLEFT",badge,"TOPLEFT",3*point[1]*px,-3*point[2]*px)
+                tiles[i]:SetSize(3*px,3*px)
             end
         end
-        if showMic~=micVisible then
-            for i=37,54 do tiles[i]:SetShown(showMic and true or false) end
-            micVisible=showMic
+        local showCommands=(showMic or showGamepad) and true or false
+        if showCommands~=commandsVisible then
+            for i=37,54 do showTile(i,showCommands) end
+            commandsVisible=showCommands
         end
+        if showGamepad~=gamepadVisible then
+            for i=69,80 do showTile(i,showGamepad and true or false) end
+            gamepadVisible=showGamepad
+        end
+        if showGamepad then drawGamepad() end
         local bounds={0,0,0,0,0,0,0}
         if showMic then
             local left,top=mic:GetLeft(),mic:GetTop()
@@ -245,7 +382,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
         local geometry=string.char(unpack(bounds))
         if geometry~=micBounds then
             micBounds=geometry
-            for i=55,68 do tiles[i]:SetShown(bounds[1]~=0) end
+            for i=55,68 do showTile(i,bounds[1]~=0) end
             drawRows(bounds,27)
         end
         local choosing=TF.choosingDestination and TF.choosingDestination() and 1 or 0
@@ -254,12 +391,32 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
             drawCommands()
         end
         local values={}
-        if canConfirm then
+        if padSend and (GetTime()>padSend.expires or not TF.padMode() or not id
+            or padSend.box~=activeChat or flags==8 or used~=0 and padSend.cleared) then padSend=nil end
+        if padSend and padSend.cleared and used==0 and flags%2==1 then
+            local sent=padSend
+            values={218,math.floor(sent.id/65536),math.floor(sent.id/256)%256,sent.id%256,sent.rev,
+                math.floor(sent.dest/65536),math.floor(sent.dest/256)%256,sent.dest%256,0}
+            for i=1,8 do values[9]=(values[9]+i*values[i])%251 end
+            values[10],values[11],values[12]=sent.used,math.floor(sent.hash/256),sent.hash%256
+            values[13]=(values[9]+10*values[10]+11*values[11]+12*values[12])%251
+        elseif nativeOpen then
+            values={217,61,nativeOpen,255-nativeOpen,149}
+        elseif canConfirm then
             values={214,59,bridgeKey,255-bridgeKey,148}
         elseif canOpen then
             values={213,58,bridgeKey,255-bridgeKey,147}
             if bindingValid(repeatKey,"TALKINGFOREVER_REPEAT") then
                 values[6],values[7]=repeatKey,255-repeatKey
+            end
+            if lastSend and GetTime()<=lastSend.expires then
+                local sent=lastSend
+                values[6],values[7]=values[6] or 0,values[7] or 0
+                values[8],values[9],values[10]=math.floor(sent.id/65536),math.floor(sent.id/256)%256,sent.id%256
+                values[11],values[12],values[13]=math.floor(sent.dest/65536),math.floor(sent.dest/256)%256,sent.dest%256
+                values[14],values[15],values[16]=sent.used,math.floor(sent.hash/256),sent.hash%256
+                values[17]=0
+                for i=1,16 do values[17]=(values[17]+i*values[i])%251 end
             end
         elseif id then
             values={165,math.floor(id/65536),math.floor(id/256)%256,id%256,rev,used,room,flags,0,90}
@@ -274,7 +431,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady)
         if previous~=state then
             previous=state
             if lastRows~=#values then
-                for i=1,36 do tiles[i]:SetShown(i<=#values*2) end
+                for i=1,36 do showTile(i,i<=#values*2) end
                 lastRows=#values
             end
             drawRows(values,0)

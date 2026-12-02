@@ -7,6 +7,7 @@ from ctypes import wintypes as W
 from pathlib import Path
 from tkinter import ttk
 from PIL import Image, ImageOps, ImageTk
+from delivery import mic_indicator_slot
 from platform_win import (ACTION_NAMES, VOICE_ACTIONS, api, kernel, client_to_screen, foreground,
                           get_client_rect, get_parent, get_style, set_dpi, set_style, set_window_pos)
 from updates import VERSION
@@ -53,25 +54,33 @@ class MicIndicator:
     def update(self,button,color):
         if button and color:
             hwnd,(x,y,size)=button
+            slot=mic_indicator_slot(hwnd)
+            if slot is None:
+                # Older addons transmit coordinates for the button and have a separate signal strip.
+                offset=round(size*MIC_DOT[0]/256)
+                diameter=max(1,round(size*(MIC_DOT[2]+1)/256)-offset)
+                slot=(x+offset,y+offset,diameter)
+            x,y,diameter=slot
             previous=set_dpi(C.c_void_p(-4))
             try:
                 client=W.RECT()
                 origin=W.POINT(x,y)
                 if (hwnd==foreground() and get_client_rect(hwnd,C.byref(client))
-                        and x>=0 and y>=0 and x+size<=client.right and y+size<=client.bottom
+                        and x>=0 and y>=0 and x+diameter<=client.right and y+diameter<=client.bottom
                         and client_to_screen(hwnd,C.byref(origin))):
-                    offset=round(size*MIC_DOT[0]/256)
-                    diameter=max(1,round(size*(MIC_DOT[2]+1)/256)-offset)
-                    view=(origin.x+offset,origin.y+offset,diameter,color)
-                    if view!=self.view:
+                    view=(origin.x,origin.y,diameter,color)
+                    if self.view is None or diameter!=self.view[2]:
                         self.canvas.configure(width=diameter,height=diameter)
                         self.canvas.coords(self.circle,0,0,diameter-1,diameter-1)
-                        self.canvas.itemconfigure(self.circle,fill=color,width=max(1,round(size*5/256)))
+                        self.canvas.itemconfigure(self.circle,width=max(1,round(diameter/13)))
+                    if self.view is None or color!=self.view[3]:
+                        self.canvas.itemconfigure(self.circle,fill=color)
+                    if self.view is None or view[:3]!=self.view[:3]:
                         if self.view is None:
                             self.window.deiconify()
                         # HWND_TOPMOST and SWP_NOACTIVATE | SHOWWINDOW
                         set_window_pos(self.hwnd,C.c_void_p(-1),*view[:2],diameter,diameter,0x50)
-                        self.view=view
+                    self.view=view
                     return
             finally:
                 if previous: set_dpi(previous)

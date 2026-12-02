@@ -13,3 +13,7 @@ TF.labels = {
 function TF.notice(en,it)
     DEFAULT_CHAT_FRAME:AddMessage("|cffffcc66Talking Forever|r  " .. TF.t(en,it or en))
 end
+
+function TF.padMode()
+    return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+end

@@ -29,18 +29,65 @@ def badge_pixels():
         pixels.extend(scan*3)
     return pixels
 
-def strip_pixels(cells):
+def strip_pixels(cells, width=d.STRIP_WIDTH):
     pixels=bytearray()
     for half in (0,1):
         scan=bytearray()
-        for i in range(34):
+        for i in range(width//3):
             cell=cells[2*i+half+1]
-            bgra=bytes(round(channel*255) for channel in (cell.blue,cell.green,cell.red,1)) if cell.shown else bytes(4)
+            # Re-encode the Lua state in the previous release's strip palette.
+            green=round(cell.green*255)
+            if green in (60,122):
+                hi=(round(cell.red*255)-(151 if green==122 else 81))//8
+                lo=(round(cell.blue*255)-(76 if green==122 else 32))//8
+                bgra=bytes((24,16*(lo+1),16*(hi+1),255))
+            else:
+                bgra=bytes(4)
             scan.extend(bgra*3)
         pixels.extend(scan*3)
     return pixels
 
+def grille_pixels(cells):
+    pixels=bytearray(d.GRILLE_BYTES)
+    for i in range(1,len(cells)+1):
+        cell=cells[i]
+        if cell.shown is False or not isinstance(cell.red,(float,int)): continue
+        colour=bytes(round(c*255) for c in (cell.blue,cell.green,cell.red,1))
+        for y in range(int(cell.y),int(cell.y+cell.height)):
+            offset=4*(y*d.GRILLE_WIDTH+int(cell.x))
+            pixels[offset:offset+4*int(cell.width)]=colour*int(cell.width)
+    return pixels
+
 class DraftTests(unittest.TestCase):
+    def test_recording_light_keeps_the_bevel_readable_and_only_repaints_on_change(self):
+        from desktop_ui import MicIndicator
+        indicator=MicIndicator.__new__(MicIndicator)
+        indicator.canvas,indicator.window=Mock(),Mock()
+        indicator.hwnd,indicator.circle,indicator.view=321,1,None
+        def client_rect(hwnd,out):
+            rect=C.cast(out,C.POINTER(W.RECT)).contents
+            rect.right,rect.bottom=1920,1080
+            return True
+        with patch.object(d,"_grille_hwnd",123),patch.object(d,"_grille_position",(500,400)), \
+                patch("desktop_ui.foreground",return_value=123) as fg,patch("desktop_ui.set_dpi",return_value=None), \
+                patch("desktop_ui.get_client_rect",side_effect=client_rect),patch("desktop_ui.client_to_screen",return_value=True), \
+                patch("desktop_ui.set_window_pos") as move:
+            button=(123,(490,390,54))
+            for color in ("red","red","gold"):
+                indicator.update(button,color)
+            x,y,size,color=indicator.view
+            self.assertEqual(color,"gold")
+            self.assertTrue(506<=x and x+size<=536 and 406<=y and y+size<=436)
+            indicator.canvas.coords.assert_called_once()
+            self.assertEqual([call.kwargs["fill"] for call in indicator.canvas.itemconfigure.call_args_list
+                              if "fill" in call.kwargs],["red","gold"])
+            indicator.window.deiconify.assert_called_once()
+            move.assert_called_once()
+            fg.return_value=999
+            indicator.update(button,"gold")
+            indicator.window.withdraw.assert_called_once()
+            self.assertIsNone(indicator.view)
+
     def app(self, phrases=(), draft=None):
         app=App.__new__(App)
         app.cfg={**settings.DEFAULT,"ui":"it"}
@@ -53,6 +100,7 @@ class DraftTests(unittest.TestCase):
         app.continuous=True
         app.source="game"
         app.mic_cursor=None
+        app.gamepad_cursor=None
         app.next_companion_check=0
         app.choosing_destination=False
         return app
@@ -119,6 +167,8 @@ class DraftTests(unittest.TestCase):
                 function f:CreateTexture()
                     local tile=CreateFrame()
                     function tile:SetColorTexture(r,g,b,a) self.red,self.green,self.blue=r,g,b end
+                    function tile:SetPoint(_,parent,anchor,x,y) self.x,self.y=x,-y end
+                    function tile:SetSize(w,h) self.width,self.height=w,h end
                     function tile:SetShown(v) self.shown=v end
                     function tile:Hide() self.shown=false end
                     table.insert(cells,tile)
@@ -131,8 +181,9 @@ class DraftTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]/"TalkingForever"/"VoiceDraft.lua"
         runtime.eval("assert(loadstring(...))",source.read_text("utf8"))("TalkingForever",runtime.globals().ns)
         runtime.execute("ns.companionReady=true; ns.draftStatus=function() return 0x123456,2,0,255,1,33,0 end; ns.initVoiceDraft(); update()")
-        pixels=strip_pixels(runtime.globals().cells)
-        state=d.decode(123,pixels)
+        cells=runtime.globals().cells
+        pixels=strip_pixels(cells)
+        state=d.decode(123,grille_pixels(cells))
         self.assertEqual(state,replace(ORIGIN,destination=33,fingerprint=0))
         self.assertEqual(state.heartbeat,12)
         rendered={16:8,32:26,48:44,64:62}
@@ -143,6 +194,28 @@ class DraftTests(unittest.TestCase):
                     divisor=4 if y>=4 else 1
                     pixels[i:i+3]=bytes(color//divisor for color in (17,rendered[pixels[i+1]],rendered[pixels[i+2]]))
         self.assertEqual(d.decode(123,pixels),state)
+
+    def test_cleared_pad_box_closes_after_wow_resets_the_route(self):
+        sent=replace(ORIGIN,used=4,flags=6,fingerprint=123,destination=33)
+        rows=[218,0x12,0x34,0x56,2,0,0,33]
+        rows.append(sum(i*v for i,v in enumerate(rows,1))%251)
+        pixels=bytearray()
+        for row in rows:
+            scan=b"".join(bytes([255*((row>>i)&1)])*12 for i in range(7,-1,-1))
+            pixels.extend(scan*3)
+        self.assertIsNone(d.decode(123,pixels))
+        self.assertEqual(d.cleared_pad_send(123,pixels),(sent.route,sent.revision,sent.destination))
+        a=self.app(draft=sent)
+        a.gamepad_session="hold"
+        a.continuous=False
+        a.send_receipt=sent
+        a.sent_until=12
+        with patch("app.read_badge",return_value=None),patch("delivery.foreground",return_value=123),patch("delivery.key_state",return_value=0),patch("delivery.read_badge",side_effect=lambda h,decoder:decoder(h,pixels)),patch("delivery.send_input",return_value=2) as keys:
+            self.assertFalse(d.close_empty_pad_draft(replace(sent,destination=34),sent=True))
+            a.finish_send(11)
+            keys.assert_called_once()
+            self.assertEqual([e.payload.keyboard.vk for e in keys.call_args.args[1]],[27,27])
+            self.assertIsNone(a.send_receipt)
 
     def test_native_windows_clipboard_and_partial_edit_limits(self):
         import subprocess
@@ -181,6 +254,8 @@ class DraftTests(unittest.TestCase):
                 function f:CreateTexture()
                     local tile=CreateFrame()
                     function tile:SetColorTexture(r,g,b,a) self.red,self.green,self.blue=r,g,b end
+                    function tile:SetPoint(_,parent,anchor,x,y) self.x,self.y=x,-y end
+                    function tile:SetSize(w,h) self.width,self.height=w,h end
                     function tile:SetShown(v) self.shown=v end
                     function tile:Hide() self.shown=false end
                     table.insert(cells,tile)
@@ -202,6 +277,21 @@ class DraftTests(unittest.TestCase):
         cells=lua.globals().cells
         def pixels():
             return strip_pixels(cells)
+        grille=grille_pixels(cells)
+        self.assertEqual(d.companion_key(123,grille),5)
+        # The original microphone artwork occupies the centre, clear of all data pixels.
+        for point,_ in d._BEVEL_SAMPLES:
+            y,x=divmod(point//4,d.GRILLE_WIDTH)
+            self.assertFalse(6<=x<36 and 6<=y<36)
+        for x,y in ((4,6),(5,7),(0,0)):
+            desktop=bytearray(100*60*4)
+            for row in range(d.GRILLE_HEIGHT):
+                pos=((y+row)*100+x)*4
+                width=d.GRILLE_WIDTH*4
+                desktop[pos:pos+width]=grille[row*width:(row+1)*width]
+            gx,gy=d._find_grille(desktop,100,60)
+            located=b"".join(desktop[((gy+r)*100+gx)*4:((gy+r)*100+gx)*4+width] for r in range(d.GRILLE_HEIGHT))
+            self.assertEqual(d.companion_key(123,located),5)
         self.assertEqual(d.companion_key(123,pixels()),5)
         self.assertIsNone(d.opening_key(123,pixels()))
         self.assertIsNone(d.decode_mic(123,pixels()))
@@ -229,6 +319,41 @@ class DraftTests(unittest.TestCase):
             assert(GetBindingAction('CTRL-SHIFT-F11',true)=='TALKINGFOREVER_DRAFT')
         """)
         self.assertEqual(d.repeat_key(123,pixels()),10)
+        lua.execute("""
+            GetTime=function() return 1 end
+            ns.padMode=function() return false end
+            local yes=function() return true end
+            local no=function() return false end
+            local four=function() return 4 end
+            local limit=function() return 255 end
+            local box={chatFrame={},IsVisible=yes,HasFocus=yes,IsPassword=no,IsSecureText=no,
+                       IsInIMECompositionMode=no,GetText=function() return 'ciao' end,
+                       GetCursorPosition=four,GetNumLetters=four,GetMaxBytes=limit,GetMaxLetters=limit,
+                       HookScript=function(self,key,fn) self[key]=fn end}
+            ns.activeChatBox=function() return box end
+            ns.context=function() return {kind='SAY'} end
+            ns.available=yes
+            sentRoute,_,_,_,_,sentDest,sentHash=ns.draftStatus()
+            ns.noteChatSend(box)
+            box:OnHide()
+            ns.activeChatBox=function() end
+            update(nil,.13)
+        """)
+        self.assertEqual(d.closed_send(123,grille_pixels(cells)),
+                         (lua.globals().sentRoute,lua.globals().sentDest,4,lua.globals().sentHash))
+        lua.execute("""
+            local now=1
+            GetTime=function() return now end
+            ns.padMode=function() return true end
+            ns.queuePadChat({HasFocus=function() return false end},{kind='SAY'})
+            update(nil,.13)
+            advance=function() now=5; update(nil,.13) end
+        """)
+        self.assertEqual(d.native_chat_key(123,pixels()),9)
+        self.assertIsNone(d.opening_key(123,pixels()))
+        lua.execute("advance()")
+        self.assertIsNone(d.native_chat_key(123,pixels()))
+        self.assertEqual(d.opening_key(123,pixels()),11)
         a=self.app()
         def read(hwnd, decoder=d.decode):
             return None if decoder is d.decode else decoder(hwnd,pixels())
@@ -275,6 +400,95 @@ class DraftTests(unittest.TestCase):
         for raw in ("\n","\r","\t","/run","|Htest","hello\x1b"):
             with self.assertRaises(ValueError):
                 d.paste_text(ORIGIN,raw,Mock())
+
+    def test_gamepad_release_and_disconnect_use_the_visible_signal(self):
+        from lupa.lua51 import LuaRuntime
+        lua=LuaRuntime()
+        lua.execute("""
+            ns={db={enabled=true},companionReady=true}
+            ns.activeChatBox=function() return nil end
+            ns.draftStatus=function() return nil end
+            ns.gamepadStatus=function() return true end
+            UIParent={GetWidth=function() return 1920 end}
+            function GetPhysicalScreenSize() return 1920,1080 end
+            function InCombatLockdown() return false end
+            now=3
+            function GetTime() return now end
+            cells={}
+            function CreateFrame()
+                local f=setmetatable({},{__index=function() return function() end end})
+                function f:CreateTexture()
+                    local tile=CreateFrame()
+                    function tile:SetColorTexture(r,g,b) self.red,self.green,self.blue=r,g,b end
+                    function tile:SetPoint(_,parent,anchor,x,y) self.x,self.y=x,-y end
+                    function tile:SetSize(w,h) self.width,self.height=w,h end
+                    function tile:SetShown(v) self.shown=v end
+                    function tile:Hide() self.shown=false end
+                    table.insert(cells,tile)
+                    return tile
+                end
+                function f:SetScript(k,cb) if k=="OnUpdate" then update=cb end end
+                return f
+            end
+        """)
+        source=Path(__file__).resolve().parents[1]/"TalkingForever"/"VoiceDraft.lua"
+        lua.eval("assert(loadstring(...))",source.read_text("utf8"))("TalkingForever",lua.globals().ns)
+        lua.execute("ns.initVoiceDraft(); update(nil,.13)")
+        def image():
+            return strip_pixels(lua.globals().cells,d.GAMEPAD_STRIP_WIDTH)
+        signal=d.decode_mic(123,image())
+        grille=grille_pixels(lua.globals().cells)
+        self.assertEqual(d.decode_mic(123,grille),signal)
+        # A softened edge can preserve the microphone checksum and lose only the pad packet.
+        first_pad,_=d._BEVEL_SAMPLES[68]
+        grille[first_pad:first_pad+3]=bytes(3)
+        self.assertIsNone(d.decode_mic(123,grille).gamepad)
+        side=d.GRILLE_WIDTH+4
+        screen=bytearray(side*side*4)
+        for row in range(d.GRILLE_HEIGHT):
+            pos=4*((row+2)*side+2)
+            source=4*row*d.GRILLE_WIDTH
+            screen[pos:pos+4*d.GRILLE_WIDTH]=grille[source:source+4*d.GRILLE_WIDTH]
+        x,y=d._find_grille(screen,side,side)
+        located=b"".join(screen[4*((y+r)*side+x):4*((y+r)*side+x+d.GRILLE_WIDTH)] for r in range(d.GRILLE_HEIGHT))
+        self.assertEqual(d.decode_mic(123,located),signal)
+        self.assertIsNone(signal.bounds)
+        self.assertEqual(signal.gamepad,d.GamepadSignal(0,0,12))
+        damaged=image()
+        for row in range(3):
+            checksum=(d.GAMEPAD_STRIP_WIDTH*row+3*39+1)*4
+            damaged[checksum:checksum+3]=b"\x80"*3
+        self.assertIsNone(d.decode_mic(123,damaged).gamepad)
+
+        app=self.app()
+        app.session.start.side_effect=lambda _:setattr(app.session,"stream",True)
+        with patch("app.foreground",return_value=123),patch("app.time.monotonic",side_effect=lambda:lua.globals().now),patch("app.read_badge") as read:
+            read.side_effect=lambda hwnd,decoder=d.decode: 12 if decoder is d.opening_key else decoder(hwnd,image())
+            app.poll_mic(True)
+            lua.execute("ns.gamepadAction(1)")
+            app.poll_mic(True)
+            app.poll_mic(True)
+            app.session.start.assert_called_once_with("hold")
+            app.session.release.assert_not_called()
+            lua.execute("now=3.3; ns.gamepadAction(2)")
+            app.poll_mic(True)
+            app.poll_mic(True)
+            app.session.release.assert_called_once()
+            lua.execute("ns.gamepadAction(5); update(nil,.13)")
+            app.poll_mic(True)
+            app.session.cancel.assert_called_once()
+            app.session.stream=None
+            lua.execute("ns.gamepadAction(1); update(nil,.13)")
+            app.poll_mic(True)
+            self.assertEqual(app.gamepad_session,"hold")
+            lua.execute("now=4.2")
+            app.poll_mic(True)
+            self.assertIsNone(app.gamepad_session)
+            self.assertEqual(app.session.cancel.call_count,2)
+            self.assertEqual(app.session.release.call_count,1)
+            lua.execute("ns.gamepadAction(2); update(nil,.13)")
+            app.poll_mic(True)
+            app.session.release.assert_called_once()
 
     def test_native_click_history_wraps_without_replaying_after_reload_or_capture_gap(self):
         a=self.app()
@@ -428,6 +642,59 @@ class DraftTests(unittest.TestCase):
             self.assertTrue(d.submit_draft(receipt))
             self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in send.call_args.args[1]],[(13,0),(13,2)])
 
+    def test_pad_native_open_is_sent_once(self):
+        a=self.app()
+        a.opening_until=10
+        with patch("app.read_badge",side_effect=lambda hwnd,decoder=d.decode: 9 if decoder is d.native_chat_key else None),patch("app.request_binding",return_value=True) as send,patch("app.time.monotonic",return_value=1):
+            a.watch_chat(True)
+            a.watch_chat(True)
+            send.assert_called_once_with(123,d.native_chat_key)
+
+    def test_pad_escape_only_closes_verified_empty_focused_box(self):
+        empty=replace(ORIGIN,used=0,flags=1,fingerprint=0)
+        with patch("delivery.foreground",return_value=empty.hwnd),patch("delivery.read_badge",return_value=empty) as read,patch("delivery.key_state",return_value=0),patch("delivery.send_input",return_value=2) as send:
+            for other in (replace(empty,used=1),replace(empty,flags=8),replace(empty,route=999)):
+                self.assertFalse(d.close_empty_pad_draft(other))
+            send.assert_not_called()
+            self.assertTrue(d.close_empty_pad_draft(empty))
+            self.assertEqual([(e.payload.keyboard.vk,e.payload.keyboard.flags) for e in send.call_args.args[1]],[(27,0),(27,2)])
+
+    def test_manual_pad_send_releases_chat_and_preserves_continuous_listening(self):
+        sent=replace(ORIGIN,used=4,destination=33)
+        app=self.app(draft=sent)
+        app.gamepad_session="always"
+        app.auto_send=False
+        with patch("app.read_badge",return_value=None),patch("app.close_empty_pad_draft",return_value=True) as close:
+            app.watch_chat(True)
+            close.assert_called_once_with(sent,sent=True)
+        self.assertIsNone(app.active_draft)
+        self.assertEqual(app.repeat_destination,33)
+        self.assertTrue(app.continuous)
+
+    def test_manual_enter_before_paste_receipt_reopens_for_next_phrase(self):
+        origin=replace(ORIGIN,destination=33,fingerprint=0)
+        signature=d.signature_after(origin,"prima")
+        for gamepad in (False,True):
+            with self.subTest(gamepad=gamepad):
+                app=self.app(["prima","seconda"],origin)
+                app.gamepad_session="always" if gamepad else None
+                app.awaiting=(origin,5,signature,10)
+                rows=[213,58,12,243,147,11,244,0x12,0x34,0x56,0,0,33,5,*signature.to_bytes(2,"big")]
+                rows.append(sum(i*v for i,v in enumerate(rows,1))%251)
+                pixels=b"".join(b"".join(bytes([255*((v>>i)&1)])*12 for i in range(7,-1,-1))*3 for v in rows)
+                with patch("app.read_badge",side_effect=lambda hwnd,decoder=d.decode:decoder(hwnd,pixels)),patch("app.close_empty_pad_draft",return_value=False),patch("app.request_chat",return_value=True) as request:
+                    self.tick(app)
+                    self.assertEqual(list(app.session.drafts),["seconda"])
+                    request.assert_called_once_with(123,repeat=True)
+                    app.session.cancel.assert_not_called()
+                    app.session.release.assert_not_called()
+
+    def test_escape_without_send_receipt_ends_the_session(self):
+        app=self.app(["pending"],replace(ORIGIN,used=4,destination=33))
+        with patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=lambda hwnd,decoder=d.decode:12 if decoder is d.opening_key else None):
+            self.tick(app)
+        app.session.cancel.assert_called_once()
+
     def test_end_moves_caret_only_in_verified_draft_without_modifiers(self):
         state=replace(ORIGIN,used=7,room=248,flags=2)
         with patch("delivery.foreground",return_value=state.hwnd),patch("delivery.read_badge",return_value=state),patch("delivery.key_state",return_value=0) as keys,patch("delivery.send_input",return_value=2) as send:
@@ -453,10 +720,12 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(list(app.session.drafts),["next phrase"])
 
     def test_dictation_routes_one_shot_and_continuous_messages(self):
-        for mode,auto in product(("hold","always"),(False,True)):
-            with self.subTest(mode=mode,auto=auto):
+        for mode,auto,gamepad in product(("hold","always"),(False,True),(False,True)):
+            with self.subTest(mode=mode,auto=auto,gamepad=gamepad):
                 app=self.app()
-                app.cfg.update(ptt_auto_send=auto,continuous_auto_send=auto)
+                app.cfg.update(ptt_auto_send=auto if mode=="hold" else not auto,
+                               continuous_auto_send=auto if mode=="always" else not auto)
+                app.session.start.side_effect=lambda _:setattr(app.session,"stream",True)
                 live=None
                 opens=[]
                 sent=[]
@@ -485,15 +754,20 @@ class DraftTests(unittest.TestCase):
                     now[0]+=.15
                     self.tick(app)
                 with patch("app.foreground",return_value=123),patch("app.read_badge",side_effect=read),patch("app.request_chat",side_effect=request),patch("app.paste_text",side_effect=paste),patch("app.submit_draft",side_effect=send),patch("app.time.monotonic",side_effect=lambda:now[0]):
-                    app.toggle(mode)
+                    if gamepad:
+                        app.gamepad_action(1 if mode=="hold" else 3)
+                    else:
+                        app.toggle(mode)
                     app.session.start.assert_called_once_with(mode)
-                    app.session.stream=True
                     step()
                     self.assertFalse(opens)
                     app.session.drafts.append("prima")
                     if mode=="hold":
                         step()
                         self.assertFalse(opens)
+                        if gamepad:
+                            app.gamepad_action(2)
+                            app.session.release.assert_called_once()
                         app.session.stream=None
                     step()
                     self.assertEqual(opens,[False])
@@ -521,6 +795,9 @@ class DraftTests(unittest.TestCase):
                             self.assertEqual(opens,[False])
                             self.assertEqual(pasted,["prima"," seconda"])
                             self.assertFalse(sent)
+                        if gamepad:
+                            app.gamepad_action(4)
+                            app.session.release.assert_called_once()
 
     def test_repeat_to_a_different_destination_is_discarded(self):
         app=self.app(["wrong recipient"])

@@ -26,7 +26,7 @@ import settings
 from session import Session, microphones
 from speech import Engine, PROFILES, translation_language
 from delivery import (read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix,
-                      confirm_companion, request_chat, opening_key, move_to_end, submit_draft)
+                      closed_send, close_empty_pad_draft, confirm_companion, request_chat, request_binding, native_chat_key, opening_key, move_to_end, submit_draft)
 from platform_win import foreground
 from updates import VERSION, download_update
 
@@ -71,6 +71,7 @@ class App:
         self.learn=None
         self.dialog=None
         self.mic_cursor=None
+        self.gamepad_cursor=None
         self.mic_bounds=None
         self.next_companion_check=0
         self.choosing_destination=False
@@ -180,14 +181,17 @@ class App:
         self.mic_bounds=None
         if not game:
             self.mic_cursor=None
+            self.gamepad_cursor=None
+            if self.gamepad_session: self.end_chat()
             return
         hwnd=foreground()
         signal=read_badge(hwnd,decode_mic)
+        now=time.monotonic()
+        self.poll_gamepad(hwnd,signal,now)
         if not signal: return
         if signal.bounds:
             self.mic_bounds=(hwnd,signal.bounds)
         self.choosing_destination=signal.choosing
-        now=time.monotonic()
         previous=self.mic_cursor
         self.mic_cursor=(hwnd,signal.epoch,signal.sequence,now)
         if not previous or previous[:2]!=self.mic_cursor[:2] or now-previous[3]>.4: return
@@ -200,13 +204,53 @@ class App:
             if click==1: self.toggle("manual")
             elif click==3: self.cancel_phrase()
 
+    def poll_gamepad(self, hwnd, signal, now):
+        previous=self.gamepad_cursor
+        packet=signal.gamepad if signal else None
+        if not packet:
+            if previous and now-previous[3]>.8:
+                self.gamepad_cursor=None
+                if self.gamepad_session: self.end_chat()
+            return
+        identity=(hwnd,signal.epoch)
+        if not previous or previous[:2]!=identity or now-previous[3]>.8:
+            if self.gamepad_session: self.end_chat()
+            if not previous or previous[:2]!=identity or packet.heartbeat!=previous[2].heartbeat:
+                self.gamepad_cursor=(*identity,packet,now)
+            return
+        fresh=now if packet.heartbeat!=previous[2].heartbeat else previous[3]
+        self.gamepad_cursor=(*identity,packet,fresh)
+        count=(packet.sequence-previous[2].sequence)%256
+        if not count: return
+        actions=[(packet.actions >> (3*i))&7 for i in reversed(range(min(count,4)))]
+        if count>4 or any(action not in (1,2,3,4,5) for action in actions):
+            if self.gamepad_session: self.end_chat()
+            return
+        for action in actions:
+            if foreground()!=hwnd: return
+            self.gamepad_action(action)
+
+    def gamepad_action(self, action):
+        if action==5:
+            if self.gamepad_session: self.end_chat()
+        elif action==2:
+            if self.gamepad_session=="hold": self.session.release()
+        elif action in (3,4) and self.gamepad_session=="always" and self.session.stream:
+            self.session.release()
+        elif action in (1,3) and not self.session.stream:
+            kind="hold" if action==1 else "always"
+            self.toggle(kind)
+            if self.session.stream: self.gamepad_session=kind
+
     def reset_delivery(self):
         self.game_hwnd=self.active_draft=self.awaiting=self.send_receipt=None
         self.repeat_destination=None
         self.continuous=self.auto_send=False
         self.opening_until=self.request_until=self.sent_until=self.send_until=0
+        self.native_open_sent=False
         self.next_attempt=0
         self.missing_since=None
+        self.gamepad_session=None
 
     def end_chat(self):
         self.reset_delivery()
@@ -276,11 +320,16 @@ class App:
                     self.opening_until=self.request_until=0
                 else:
                     self.open_failed()
-            elif not self.choosing_destination and now>=self.opening_until:
+            elif self.choosing_destination:
+                if self.gamepad_session: self.opening_until=now+3
+            elif now>=self.opening_until:
                 self.open_failed()
+            elif not self.native_open_sent and read_badge(hwnd,native_chat_key):
+                self.native_open_sent=request_binding(hwnd,native_chat_key)
             return
         if self.active_draft:
-            self.input_ready(read_badge(hwnd))
+            state=read_badge(hwnd)
+            self.input_ready(state)
 
     def input_ready(self,draft):
         if self.same_input(draft):
@@ -289,6 +338,29 @@ class App:
             self.stop_with_notice("The draft lost focus. Review it before dictating again.",
                                   "La bozza ha perso il focus. Controllala prima di dettare di nuovo.")
             return False
+        if draft is None and self.active_draft and not self.auto_send:
+            origin=self.active_draft
+            sent=read_badge(origin.hwnd,closed_send) if self.continuous else None
+            confirmed=sent and sent[:2]==(origin.route,origin.destination)
+            if self.awaiting and confirmed:
+                _,used,signature,_=self.awaiting
+                if sent[2:]!=(used,signature):
+                    self.end_chat()
+                    return False
+                self.session.drafts.popleft()
+                self.awaiting=None
+            pad_closed=False
+            if self.gamepad_session and not self.awaiting:
+                if confirmed:
+                    pad_closed=close_empty_pad_draft(origin,sent=True,confirmed=sent)
+                elif origin.used:
+                    pad_closed=close_empty_pad_draft(origin,sent=True)
+            if confirmed or pad_closed:
+                self.repeat_destination=origin.destination
+                self.active_draft=None
+                self.missing_since=None
+                if not self.continuous: self.end_chat()
+                return False
         if draft is None and foreground()==self.game_hwnd and not read_badge(self.game_hwnd,opening_key):
             now=time.monotonic()
             if self.missing_since is None: self.missing_since=now
@@ -424,7 +496,8 @@ class App:
                     self.toggle("always")
                 elif "ptt" in edges and not self.hold_block:
                     self.toggle("hold")
-                elif self.session.trigger=="hold" and not states["ptt"] and self.session.release_at is None:
+                elif (self.session.trigger=="hold" and self.gamepad_session!="hold"
+                      and not states["ptt"] and self.session.release_at is None):
                     self.session.release()
             self.prev=states
             self.session.update()
@@ -449,7 +522,10 @@ class App:
             cleared=(state and self.same_input(state) and state.destination==receipt.destination
                      and state.used==0 and state.fingerprint==0 and state.flags & 1
                      and state.revision!=receipt.revision)
-            if cleared or state is None and read_badge(receipt.hwnd,opening_key):
+            closed_pad=(state is None and self.gamepad_session and close_empty_pad_draft(receipt,sent=True))
+            if closed_pad or cleared or state is None and read_badge(receipt.hwnd,opening_key):
+                if cleared and self.gamepad_session and close_empty_pad_draft(state):
+                    state=None
                 self.active_draft,self.send_receipt=state,None
                 self.sent_until=0
                 self.repeat_destination=receipt.destination
@@ -462,8 +538,12 @@ class App:
         if state==receipt and submit_draft(receipt):
             self.sent_until=now+2
         elif (state and not receipt.same_text(state)) or now>=self.send_until:
-            self.stop_with_notice("Draft ready. Review it and press Enter to send.",
-                                  "Bozza pronta. Controllala e premi Invio per inviarla.")
+            if self.gamepad_session:
+                self.stop_with_notice("Draft ready. Review it and use WoW’s Send control.",
+                                      "Bozza pronta. Controllala e usa il comando Invia di WoW.")
+            else:
+                self.stop_with_notice("Draft ready. Review it and press Enter to send.",
+                                      "Bozza pronta. Controllala e premi Invio per inviarla.")
 
     def check_receipt(self):
         origin,expected,signature,deadline=self.awaiting
@@ -483,7 +563,10 @@ class App:
                 self.send_receipt=state
                 self.send_until=now+2
             elif not self.continuous:
-                self.flash(self.t("Draft ready. Press Enter to send.","Bozza pronta. Premi Invio per inviarla."))
+                if self.gamepad_session:
+                    self.flash(self.t("Draft ready. Use WoW’s Send control.","Bozza pronta. Usa il comando Invia di WoW."))
+                else:
+                    self.flash(self.t("Draft ready. Press Enter to send.","Bozza pronta. Premi Invio per inviarla."))
         elif now>=deadline:
             if (self.retry_untouched and origin.heartbeat is not None and state.heartbeat is not None
                     and state.heartbeat!=origin.heartbeat):
@@ -524,9 +607,17 @@ class App:
             self.stop_with_notice("Phrase too long for one WoW message. Try a shorter phrase.",
                                   "Frase troppo lunga per un messaggio di WoW. Prova una frase più corta.")
             return
+        if not self.active_draft and self.continuous:
+            focused=read_badge(self.game_hwnd)
+            if focused and focused.flags!=8:
+                if self.repeat_destination is not None and focused.destination!=self.repeat_destination:
+                    self.open_failed()
+                    return
+                self.active_draft=focused
         if not self.active_draft:
             repeat=self.repeat_destination is not None
             if request_chat(self.game_hwnd,repeat=repeat):
+                self.native_open_sent=False
                 self.opening_until=now+30
             elif not self.request_until:
                 self.request_until=now+3

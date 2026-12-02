@@ -390,7 +390,7 @@ class AddonTests(unittest.TestCase):
         ChatFrameUtil={GetActiveWindow=function() return box.focus and box end, ChooseBoxForSend=function() return box end,
           ActivateChat=function(b) b.focus=true end}
         """)
-        for name in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
+        for name in ("Locale.lua","Draft.lua","VoiceDraft.lua","PadDestination.lua","Interface.lua"):
             source=(d/name).read_text("utf8")
             loader=l.eval("assert(loadstring(...))",source)
             if name!="Interface.lua": loader("TalkingForever",l.globals().ns)
@@ -431,12 +431,15 @@ class AddonTests(unittest.TestCase):
         """)
 
     def test_native_ui_initializes_in_both_locales(self):
+        toc=(ROOT/"TalkingForever"/"TalkingForever.toc").read_text("utf8")
+        version=next(line.removeprefix("## Version: ") for line in toc.splitlines() if line.startswith("## Version: "))
         for locale in ("itIT","enUS"):
             l=LuaRuntime()
             l.globals().locale=locale
+            l.globals().addonVersion=version
             l.execute("""
               ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
-              messages={}; timers={}; overrides={}; callbacks={}; signalTiles={}
+              messages={}; timers={}; overrides={}; callbacks={}; signalTiles={}; gamepadButtons={}
               StaticPopupDialogs={}; setupShows=0
               setupEdit={}
               function setupEdit:SetText(value) self.text=value end
@@ -460,7 +463,7 @@ class AddonTests(unittest.TestCase):
               DEFAULT_CHAT_FRAME={AddMessage=function(_,text) table.insert(messages,text) end}
               C_Timer={After=function(delay,callback) timers[delay]=callback end}
               C_AddOns={GetAddOnMetadata=function(name,field)
-                  assert(name=='TalkingForever' and field=='Version'); return '1.0.3' end}
+                  assert(name=='TalkingForever' and field=='Version'); return addonVersion end}
               function GetCurrentKeyBoardFocus() return keyboardFocus end
               function GetBindingAction(key,override) return (override and overrides[key]) or '' end
               function SetOverrideBinding(_,_,key,action) overrides[key]=action end
@@ -507,6 +510,9 @@ class AddonTests(unittest.TestCase):
               function CreateFrame(kind,name,parent,template)
                 local f={scripts={},events={},shown=true}
                 function f:SetText(v) self.text=v; if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
+                  if v=="Prepare action" or v=="Prepara azione" then gamepadButtons[self.point[3]]=self end
+                  if type(v)=="string" and v:find('TF Push-to-Talk',1,true) then gamepadMessage=v end
+                  if v=="Stop listening" or v=="Termina ascolto" then stopListening=self end
                   if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end
                   if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end end
                 function f:GetText() return rawget(self,'text') or '' end
@@ -533,7 +539,10 @@ class AddonTests(unittest.TestCase):
                     self.strata=strata
                     if strata=='TOOLTIP' and kind=='Frame' then badge=self end
                 end
-                function f:SetPoint(...) self.point={...} end
+                function f:SetPoint(...)
+                    self.point={...}
+                    if kind=='Button' and parent and parent.name=='Talking Forever' and self.point[3]==-262 then padDestinationButton=self end
+                end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
                 function f:Update() dropdownUpdated=true end
                 function f:RegisterEvent(e)
@@ -544,7 +553,10 @@ class AddonTests(unittest.TestCase):
                 function f:SetEnabled(v) self.enabled=v end
                 function f:CreateTexture()
                     local texture=CreateFrame('Texture')
-                    if self==badge then table.insert(signalTiles,texture) end
+                    if self==badge then
+                        function texture:SetColorTexture(r,g,b) self.active=g==60/255 or g==122/255 end
+                        table.insert(signalTiles,texture)
+                    end
                     return texture
                 end
                 f.GetHighlightTexture=f.CreateTexture
@@ -589,8 +601,10 @@ class AddonTests(unittest.TestCase):
                   fn(owner,context)
               end}
               Settings={RegisterCanvasLayoutCategory=function(p,n)
-                  assert(n=='Talking Forever'); return {GetID=function() return 31 end} end,
-                RegisterAddOnCategory=function(c) registered=true end,
+                  assert(n=='Talking Forever'); return {GetID=function() return 31 end,
+                      SetExpanded=function(self,v) self.expanded=v end} end,
+                 RegisterAddOnCategory=function(c) registered=c.expanded end,
+                 RegisterCanvasLayoutSubcategory=function(_,_,label) assert(label=='Gamepad') end,
                 OpenToCategory=function(n) assert(n==31); opened=true end}
               EventRegistry={RegisterCallback=function(self,ev,cb,owner)
                   assert(owner~=nil); callbacks[ev]=cb
@@ -598,23 +612,23 @@ class AddonTests(unittest.TestCase):
               InCombatLockdown=function() return inCombat end
               ChatFrameUtil={GetActiveWindow=function() return nil end}
               """)
-            for file in ("Locale.lua","Draft.lua","VoiceDraft.lua","Interface.lua"):
+            for file in ("Locale.lua","Draft.lua","VoiceDraft.lua","PadDestination.lua","Interface.lua"):
                 l.eval("assert(loadstring(...))",(ROOT/"TalkingForever"/file).read_text("utf8"))("TalkingForever",l.globals().ns)
             l.execute("""
               local initVoiceDraft=ns.initVoiceDraft
-              ns.initVoiceDraft=function(mic,refresh,ready) showDestination=refresh; initVoiceDraft(mic,refresh,ready) end
+              ns.initVoiceDraft=function(mic,refresh,ready,mapButton) showDestination=refresh; initVoiceDraft(mic,refresh,ready,mapButton) end
+              TalkingForeverDB={destination='GUILD',padDestination={kind='WHISPER',target='Alba'}}
               loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
               assert(registered and TalkingForeverDB.enabled and channelText.text==ns.t('Choose channel','Scegli canale'))
               assert(channelTag.point[1]=='BOTTOM' and channelTag.point[2]==mic and channelTag.point[3]=='TOP')
               assert(not mic.shown and not map.shown)
               loader.scripts.OnEvent(loader,'PLAYER_LOGIN')
               inCombat=true; timers[5](); assert(#messages==0 and not setupPopup)
-              inCombat=false; keyboardFocus=true; timers[30](); assert(keyboardFocus and not setupPopup)
-              keyboardFocus=nil; noPopupSlot=true; timers[5](); assert(#messages==0 and not setupPopup)
-              noPopupSlot=false; timers[5](); assert(#messages==1 and setupPopup and not keyboardFocus)
-              assert(messages[1]:find('Start the Windows companion to dictate.',1,true))
+              inCombat=false; keyboardFocus=true; timers[30]()
+              assert(#messages==1 and keyboardFocus and not setupPopup and setupShows==0)
+              keyboardFocus=nil; SlashCmdList.TALKINGFOREVER('setup')
               local setupDef=StaticPopupDialogs[setupPopup.key]
-              local url='https://github.com/trevonerd/talking-forever'
+              local url='https://github.com/trevonerd/talking-forever/releases'
               assert(setupDef.button1=='Select link' and setupEdit.text==url)
               assert(setupDef.OnAccept(setupPopup) and keyboardFocus==setupEdit and setupEdit.highlighted==url)
               loader.scripts.OnEvent(loader,'PLAYER_REGEN_DISABLED'); assert(not setupPopup)
@@ -627,17 +641,29 @@ class AddonTests(unittest.TestCase):
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
               assert(not setupPopup)
               timers[0](); watcher.scripts.OnUpdate(watcher,.13)
-              assert(mic.strata=='MEDIUM' and signalTiles[37].shown)
+              assert(mic.strata=='MEDIUM' and signalTiles[37].active)
+              local originalStatus=ns.draftStatus
+              local draftBytes=0
+              function GetTime() return 1 end
+              InputUtil={IsGamepadUIEnabled=function() return true end}
+              ns.draftStatus=function() return 1,2,draftBytes,0,8,1,0,{kind='SAY'} end
+              watcher.scripts.OnUpdate(watcher,.13)
+              assert(signalTiles[1].active and not signalTiles[19].active)
+              draftBytes=3; watcher.scripts.OnUpdate(watcher,.13)
+              assert(signalTiles[19].active)
+              draftBytes=0; keyboardFocus=true; watcher.scripts.OnUpdate(watcher,.13)
+              assert(signalTiles[19].active)
+              keyboardFocus=nil; InputUtil=nil; ns.draftStatus=originalStatus
               WorldMapFrame={IsShown=function() return worldMapOpen end}
               worldMapOpen=true; callbacks.WorldMapOnShow(); watcher.scripts.OnUpdate(watcher,.13)
-              assert(not mic.shown and not signalTiles[37].shown and map.shown==(locale=='enUS'))
+              assert(not mic.shown and not signalTiles[37].active and map.shown==(locale=='enUS'))
               TalkingForeverDB.hideMic=true
               worldMapOpen=false; callbacks.WorldMapOnHide(); assert(not mic.shown)
               TalkingForeverDB.hideMic=nil
               worldMapOpen=true; callbacks.WorldMapOnShow(); assert(not mic.shown)
               worldMapOpen=false; callbacks.WorldMapOnHide(); watcher.scripts.OnUpdate(watcher,.13)
-              assert(mic.shown and signalTiles[37].shown)
-              assert(#messages==3 and messages[3]:find('v1.0.3 · Windows companion connected.',1,true))
+              assert(mic.shown and signalTiles[37].active)
+               assert(#messages==3 and messages[3]:find('v'..addonVersion..' · Windows companion connected.',1,true))
               TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3 and not setupPopup)
               SlashCmdList.TALKINGFOREVER('setup'); assert(#messages==3 and setupPopup and setupEdit.text==url)
               StaticPopup_Hide(setupPopup.key)
@@ -748,6 +774,141 @@ class AddonTests(unittest.TestCase):
               function Minimap:GetWidth() return 128 end
               shape='ROUND';Minimap.OnSizeChanged()
               assert(math.abs((map.point[4]/69)^2+(map.point[5]/85)^2-1)<.001)
+               local ptt=gamepadButtons[-54]
+               local continuous=gamepadButtons[-90]
+               assert(ptt and continuous)
+               local macros={}
+               Constants={MacroConsts={MAX_ACCOUNT_MACROS=1}}
+               function GetNumMacros() return #macros end
+               function GetMacroIndexByName(name)
+                   for index,macro in ipairs(macros) do if macro.name==name then return index end end
+                   return 0
+               end
+               function GetMacroBody(index) return macros[index] and macros[index].body end
+               function GetMacroInfo(index) return macros[index].name,macros[index].icon,macros[index].body end
+               function CreateMacro(name,icon,body,perCharacter)
+                   assert(type(icon)=="number" and perCharacter==false)
+                   table.insert(macros,{name=name,icon=icon,body=body})
+                   return #macros
+               end
+               function EditMacro(index,name,icon,body)
+                   assert(not name)
+                   if icon then macros[index].icon=icon end
+                   macros[index].body=body
+                   return index
+               end
+               InputUtil={IsGamepadUIEnabled=function() return gamepadMode end}
+               local bindCalls=0
+               GamepadActionBarEditFrame={
+                   BindMacro=function() bindCalls=bindCalls+1 end,
+               }
+               GamepadMainActionBarFrame={buttonOwners={}}
+               function GamepadMainActionBarFrame:PressActionButton(index,key,down)
+                   self.buttonOwners[index]=down and {[key]={GetID=function() return 100+index end}} or nil
+               end
+               function hooksecurefunc(object,method,cb)
+                   local original=object[method]
+                   object[method]=function(...) original(...); cb(...) end
+               end
+               function GetActionInfo(slot) return 'macro',slot==101 and 1 or 2 end
+               function GetBindingKey(binding) if binding=='GAMEPADACTIONBUTTON1' then return 'PAD1' end end
+               C_GamePad={
+                   ButtonBindingToIndex=function(key) assert(key=='PAD1'); return 1 end,
+                   GetActiveDeviceID=function() return 3 end,
+                   GetDeviceMappedState=function(id) assert(id==3); return {buttons={padDown==true}} end,
+               }
+               inCombat=true
+               ptt.scripts.OnClick()
+               assert(#macros==0)
+               inCombat=false; ptt.scripts.OnClick()
+               local pttMarker='# Talking Forever: Push-to-Talk'
+               assert(#macros==1 and macros[1].body==pttMarker and gamepadMessage:find('TF Push-to-Talk',1,true))
+               assert(macros[1].icon==1035050)
+               macros[1].icon=0
+               ptt.scripts.OnClick()
+               assert(macros[1].icon==1035050)
+               macros[1].icon=[[Interface\\AddOns\\TalkingForever\\Microphone]]
+               ptt.scripts.OnClick()
+               assert(macros[1].icon==1035050)
+               macros[1].icon=134400
+               macros[1].body='/say Existing macro'
+               ptt.scripts.OnClick()
+               assert(macros[1].body=='/say Existing macro')
+               macros[1].body='/tf gamepadptt'..string.char(10)
+               ptt.scripts.OnClick()
+               assert(#macros==1 and macros[1].body==pttMarker and macros[1].icon==134400)
+               continuous.scripts.OnClick()
+               assert(#macros==1)
+               Constants.MacroConsts.MAX_ACCOUNT_MACROS=2
+               continuous.scripts.OnClick()
+               assert(#macros==2 and macros[2].body=='# Talking Forever: Continuous' and macros[2].icon==134331)
+               assert(bindCalls==0)
+               opened=false
+               assert(ns.db.destination=='ASK')
+               choices.SAY.choose('SAY')
+               gamepadMode=true
+               assert(ns.defaultDestination().kind=='ASK' and ns.db.destination=='SAY')
+               local cycle=padDestinationButton.scripts.OnClick
+               local sawYell=false
+               for i=1,9 do
+                   cycle()
+                   if ns.defaultDestination().kind=='YELL' then sawYell=true end
+                   if ns.defaultDestination().kind=='ASK' then break end
+               end
+               assert(sawYell and ns.defaultDestination().kind=='ASK')
+               function GetChannelList() return 2,'Trade',false end
+               function UnitIsPlayer() return false end
+               joined=true
+               local saved=ns.prepare
+               ns.prepare=function(dest) picked=dest end
+               ns.choose()
+               local picker=ns.padPicker
+               assert(picker:IsShown() and ns.choosingDestination())
+               picker.scripts.OnGamePadButtonDown(picker,'PADDLEFT')
+               watcher.scripts.OnUpdate(watcher,.13); assert(channelText.text=='Trade')
+               picker.scripts.OnGamePadButtonDown(picker,'PAD1')
+               assert(not picker:IsShown() and picked.kind=='CHANNEL' and picked.target=='Trade')
+               assert(ns.defaultDestination().kind=='ASK')
+               ns.choose()
+               picker.scripts.OnGamePadButtonDown(picker,'PADDLEFT')
+               picker.scripts.OnGamePadButtonDown(picker,'PAD3')
+               assert(ns.defaultDestination().kind=='CHANNEL' and ns.defaultDestination().target=='Trade')
+               local draftStatus=ns.draftStatus
+               ns.draftStatus=function() return 1,2,0,0,8,1,0,{kind='SAY'} end
+               watcher.scripts.OnUpdate(watcher,.13); assert(channelText.text=='Trade')
+               ns.draftStatus=draftStatus
+               gamepadMode=false; assert(ns.defaultDestination().kind==ns.db.destination)
+               gamepadMode=true
+               picked=nil; ns.choose()
+               picker.scripts.OnGamePadButtonDown(picker,'PAD2')
+               assert(not picked and not picker:IsShown())
+               ns.prepare=saved
+               local previousSetups=setupShows
+               SlashCmdList.TALKINGFOREVER('setup')
+               SlashCmdList.TALKINGFOREVER('')
+               assert(setupShows==previousSetups and not opened)
+               loader.scripts.OnEvent(loader,'ADDON_LOADED','Blizzard_GamepadActionBars')
+               local actions={}
+               ns.gamepadAction=function(action) table.insert(actions,action) end
+               padDown=true
+               GamepadMainActionBarFrame:PressActionButton(1,'LeftButton',true)
+               assert(#actions==1 and actions[1]==1)
+               -- The action is no longer on the active layer at release.
+               macros[1].body='/say Different layer'
+               padDown=false; GamepadMainActionBarFrame:PressActionButton(1,'LeftButton',false)
+               assert(#actions==2 and actions[2]==2)
+               macros[1].body=pttMarker
+               padDown=true; GamepadMainActionBarFrame:PressActionButton(1,'LeftButton',true)
+               loader.scripts.OnEvent(loader,'GAME_PAD_DISCONNECTED')
+               GamepadMainActionBarFrame:PressActionButton(1,'LeftButton',false)
+               assert(#actions==4 and actions[3]==1 and actions[4]==5)
+               GamepadMainActionBarFrame:PressActionButton(2,'LeftButton',true)
+               local edit={}
+               assert(ns.gamepadStatus(edit,true) and stopListening.shown and stopListening.point[2]==edit)
+               assert(actions[5]==3)
+               stopListening.scripts.OnClick()
+               ns.gamepadStatus(edit,true)
+               assert(actions[6]==4 and not stopListening.shown)
             """)
 
     def test_draft_route_invalidates_on_recipient_change_and_combat(self):
@@ -775,6 +936,57 @@ class AddonTests(unittest.TestCase):
           box.value='/run test'; assert(ns.draftStatus()==nil)
           box.value='';combat=true;assert(ns.draftStatus()==nil)
           combat=false;box.focus=false;assert(ns.draftStatus()==nil)
+        """)
+
+    def test_pad_clear_reports_original_send_while_empty_box_keeps_focus(self):
+        self.lua.execute("""
+            InputUtil={IsGamepadUIEnabled=function() return true end}
+            function GetTime() return 1 end
+            function GetPhysicalScreenSize() return 1920,1080 end
+            UIParent={GetWidth=function() return 1920 end}
+            local cells={}
+            function CreateFrame()
+                local f=setmetatable({},{__index=function() return function() end end})
+                function f:CreateTexture()
+                    local t=CreateFrame()
+                    function t:SetColorTexture(r,g,b)
+                        local light=g*255>100
+                        self.nibble=math.floor((r*255-(light and 151 or 81))/8+.5)*4+math.floor((b*255-(light and 76 or 32))/8+.5)
+                    end
+                    table.insert(cells,t); return t
+                end
+                function f:SetScript(k,fn) if k=="OnUpdate" then update=fn end end
+                return f
+            end
+            function hooksecurefunc(object,k,cb)
+                local original=object[k]
+                object[k]=function(...) original(...); cb(...) end
+            end
+            function box:ClearChat() self.value=''; self.k='SAY' end
+            ns.companionReady=true; ns.initVoiceDraft()
+            box.focus=true; box.k='WHISPER'; box.to='Alba'; box.value='test'
+            local id,rev,_,_,_,dest=ns.draftStatus()
+            ns.noteChatSend(box); box:ClearChat(); update(nil,.13)
+            local function byte(i) return cells[i*2-1].nibble*16+cells[i*2].nibble end
+            assert(byte(1)==218 and byte(5)==rev)
+            assert(byte(2)*65536+byte(3)*256+byte(4)==id)
+            assert(byte(6)*65536+byte(7)*256+byte(8)==dest)
+            box.value='new draft'; update(nil,.13); assert(byte(1)==165)
+        """)
+
+    def test_pad_prepares_only_the_selected_native_chat(self):
+        self.lua.execute("""
+            InputUtil={IsGamepadUIEnabled=function() return true end}
+            ChatFrameUtil.ActivateChat=function() error("addon took controller focus") end
+            ns.queuePadChat=function(b,d) requestedBox,requestedDest=b,d end
+            ns.prepare({kind='WHISPER',target='Alba'})
+            assert(requestedBox==box and requestedDest.target=='Alba' and not box.focus)
+            ns.finishPadChat(box,requestedDest); assert(box.k=='SAY')
+            box.focus=true; box.value='existing'
+            ns.finishPadChat(box,requestedDest); assert(box.k=='SAY')
+            box.value=''; ns.finishPadChat(box,requestedDest)
+            assert(box.k=='WHISPER' and box.to=='Alba' and select(5,ns.draftStatus())==17)
+            box.focus=false; ns.focusPausedDraft(); assert(not box.focus)
         """)
 
     def test_focused_whisper(self):
