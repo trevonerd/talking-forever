@@ -93,7 +93,8 @@ h3 { font-size: 1.1rem; }
 kbd, code { padding: .1rem .27rem; color: #f5deaa; background: #0c1a14a8; border-radius: 3px; overflow-wrap: anywhere; }
 
 .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 4vw, 4rem); }
-.controller { grid-column: 1 / -1; }
+.feature.controller { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+@media (max-width: 720px) { .feature.controller { grid-template-columns: 1fr; gap: 1rem; } }
 .controller img { display: block; max-width: 100%; height: auto; margin: auto; }
 .feature { display: flex; flex-direction: column; }
 .feature h2 { font-size: clamp(2.1rem, 3.35vw, 3.3rem); text-wrap: initial; }
