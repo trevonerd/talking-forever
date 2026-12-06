@@ -2,7 +2,7 @@
 
 Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, and release. Talking Forever puts your words in a draft you can check before sending. You can also translate the draft into another language.
 
-[Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the Windows companion](https://github.com/trevonerd/talking-forever/releases)
+[Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the latest Windows companion](https://github.com/trevonerd/talking-forever/releases/latest)
 
 ![Talking Forever in WoW with the floating microphone and a draft at Sun Rock Retreat](docs/wow/wow-mic-and-chat.png)
 
@@ -10,7 +10,7 @@ Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, 
 
 ## Install
 
-Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.8.
+Use matching addon and Windows companion versions for the Gamepad action bar.
 
 1. Install Talking Forever in the Forever profile on CurseForge. For a manual install, extract the addon ZIP so `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc` exists.
 2. Run the Windows setup or extract the portable ZIP outside the game directory and open `TalkingForever.exe`. The app and installer are available in English and Italian.
