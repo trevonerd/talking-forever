@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.8
+
+- The addon gives the Windows companion time to connect after the world loads. If it is still missing, the download popup appears once per UI session when chat and controls are idle.
+- Open the copyable download link with **Download companion** in the addon options or with `/tf setup`, including in Gamepad mode. The minimap button opens the settings even before the companion connects.
+
 ## 1.0.7
 
 Changes since the previous public GitHub release, 1.0.2. Use addon and Windows companion 1.0.7 together on WoW Forever 1.60.1.

@@ -233,8 +233,9 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
         return not InCombatLockdown() and not activeChat and GetCurrentKeyBoardFocus
             and not GetCurrentKeyBoardFocus() and bindingValid(bridgeKey,bridgeAction)
     end
+    local loading
     function TalkingForever_ConfirmCompanion()
-        if TF.companionReady or not canUseBinding(TF.activeChatBox()) then return end
+        if loading or TF.companionReady or not canUseBinding(TF.activeChatBox()) then return end
         TF.companionReady=true
         C_Timer.After(0,checkBindings)
         onCompanionReady()
@@ -242,7 +243,18 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
     bindingOwner:RegisterEvent("PLAYER_ENTERING_WORLD")
     bindingOwner:RegisterEvent("PLAYER_REGEN_ENABLED")
     bindingOwner:RegisterEvent("UPDATE_BINDINGS")
-    bindingOwner:SetScript("OnEvent",function() C_Timer.After(0,checkBindings) end)
+    bindingOwner:RegisterEvent("LOADING_SCREEN_ENABLED")
+    bindingOwner:RegisterEvent("LOADING_SCREEN_DISABLED")
+    bindingOwner:SetScript("OnEvent",function(_,event)
+        if event=="LOADING_SCREEN_ENABLED" then
+            loading=true
+            TF.companionProbeSince=nil
+            badge:Hide()
+        else
+            if event=="LOADING_SCREEN_DISABLED" then loading=false end
+            C_Timer.After(0,checkBindings)
+        end
+    end)
     local previous, scale, anchor, lastRows, commandsVisible, micBounds, gamepadVisible, previousGamepad
     local epoch=math.random(1,16777215)
     local commands={204,91,math.floor(epoch/65536),math.floor(epoch/256)%256,epoch%256,0,0,0,0}
@@ -322,16 +334,22 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
         end
         if not id and not canOpen and not canConfirm and not showMic and not showGamepad then
             badge:Hide()
+            TF.companionProbeSince=nil
             if mapButton then mapButton.glyph:Show() end
             return
         end
         local width=GetPhysicalScreenSize()
-        if not width or width <= 0 then badge:Hide(); return end
+        if not width or width <= 0 then
+            badge:Hide()
+            TF.companionProbeSince=nil
+            return
+        end
         local px=UIParent:GetWidth()/width
         local host=showMic and mic or (mapButton and mapButton:IsVisible() and mapButton) or Minimap or UIParent
         if mapButton then mapButton.glyph:SetShown(host~=mapButton) end
         if px~=scale or anchor~=host then
             scale,anchor=px,host
+            glyph:SetShown(host==mic or host==mapButton)
             badge:ClearAllPoints()
             if host==UIParent then
                 badge:SetPoint("TOPRIGHT",host,"TOPRIGHT",-12*px,-12*px)
@@ -437,10 +455,16 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
             drawRows(values,0)
         end
         badge:Show()
+        if canConfirm and badge:IsVisible() and not IsModifierKeyDown() and not IsMouseButtonDown() then
+            TF.companionProbeSince=TF.companionProbeSince or GetTime()
+        else
+            TF.companionProbeSince=nil
+        end
     end
     local watcher=CreateFrame("Frame",nil,UIParent)
     local elapsed=1
     watcher:SetScript("OnUpdate",function(_,dt)
+        if loading then return end
         elapsed=elapsed+(dt or 0)
         if current or TF.activeChatBox() or elapsed>=.12 then
             elapsed=0

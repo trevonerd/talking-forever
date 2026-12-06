@@ -10,11 +10,11 @@ Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, 
 
 ## Install
 
-Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.7.
+Use matching addon and Windows companion versions for the Gamepad action bar. This guide covers 1.0.8.
 
 1. Install Talking Forever in the Forever profile on CurseForge. For a manual install, extract the addon ZIP so `_forever_/Interface/AddOns/TalkingForever/TalkingForever.toc` exists.
 2. Run the Windows setup or extract the portable ZIP outside the game directory and open `TalkingForever.exe`. The app and installer are available in English and Italian.
-3. Enable the addon and enter WoW with the companion running. Wait for the microphone button to appear. If the app is closed, type `/talkingforever setup` for the download link. Gamepad mode displays the link in chat.
+3. Enable the addon and enter WoW. The floating microphone appears when the companion connects. If the companion is missing at login, a popup shows the download link. Reopen it from **Download companion** in the addon options or with `/tf setup`.
 4. Outside combat, hold **F6**, say a short phrase, and release. Check the draft, then press **Enter**.
 
 ## Play with a controller

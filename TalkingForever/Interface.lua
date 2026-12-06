@@ -12,9 +12,11 @@ local function gamepadOptions()
 end
 
 StaticPopupDialogs[companionDialog] = {
-    text="|cffffcc66Talking Forever|r\n\nStart the Windows companion to use voice dictation.",
-    subText="Select the link and press Ctrl+C. Open the address in your browser.",
-    button1="Select link",
+    text="|cffffcc66Talking Forever|r\n\n"..t("Start the Windows companion to dictate. If you need to install it, copy the download link below.",
+        "Avvia la companion Windows per dettare. Se devi installarla, copia il link qui sotto."),
+    subText=t("Select the link and press Ctrl+C. Open the address in your browser.",
+        "Seleziona il link, premi Ctrl+C e aprilo nel browser."),
+    button1=t("Select link","Seleziona link"),
     button2=CLOSE,
     hasEditBox=true,
     editBoxWidth=380,
@@ -37,24 +39,24 @@ StaticPopupDialogs[companionDialog] = {
     EditBoxOnEscapePressed=StaticPopup_StandardEditBoxOnEscapePressed,
 }
 
+local setupShown = false
 local function showSetup()
-    if gamepadMode() then
-        TF.notice("Start the Windows companion for voice dictation. "..companionURL,
-                  "Avvia il companion Windows per dettare. "..companionURL)
-        return true
-    end
-    return StaticPopup_FindVisible(companionDialog) or StaticPopup_Show(companionDialog)
+    local dialog = StaticPopup_FindVisible(companionDialog) or StaticPopup_Show(companionDialog)
+    if dialog then setupShown = true end
+    return dialog
 end
 
 local function hideSetup()
-    if not gamepadMode() and StaticPopup_FindVisible(companionDialog) then StaticPopup_Hide(companionDialog) end
+    if StaticPopup_FindVisible(companionDialog) then StaticPopup_Hide(companionDialog) end
 end
 
-local function remindSetup()
-    if TF.companionReady then return end
-    if InCombatLockdown() then C_Timer.After(30,remindSetup); return end
-    TF.notice("Start the Windows companion to dictate. Download link: /talkingforever setup.")
-    C_Timer.After(600,remindSetup)
+local function remindSetup(wait)
+    if TF.companionReady or setupShown then return end
+    if not TF.companionProbeSince or GetTime()-TF.companionProbeSince<wait
+        or InCombatLockdown() or GetCurrentKeyBoardFocus()
+        or IsModifierKeyDown() or IsMouseButtonDown() or not showSetup() then
+        C_Timer.After(1,function() remindSetup(wait) end)
+    end
 end
 function TF.choosingDestination()
     return (TF.padPicker and TF.padPicker:IsShown()) or (popup and popup:IsShown())
@@ -419,17 +421,18 @@ local function setup()
     end
     local function updateMicrophones()
         updateFloatingMic()
-        minimap:SetShown(TF.companionReady and not TF.db.hideMap or false)
+        minimap:SetShown(not TF.db.hideMap)
         if TF.companionReady then
             info:SetText(t("Click the floating microphone to open chat and dictate. Review the message, then press Enter to send.",
                 "Fai clic sul microfono mobile per aprire la chat e dettare. Controlla il messaggio e premi Invio per inviarlo."))
         else
-            info:SetText(t("Start the Windows companion to enable the microphones. Type /talkingforever setup for download instructions.",
-                "Avvia il companion Windows per attivare i microfoni. Digita /talkingforever setup per le istruzioni di download."))
+            info:SetText(t("Start the Windows companion to enable voice dictation.",
+                "Avvia la companion Windows per attivare la dettatura."))
         end
     end
     check("hideMap","Hide minimap button","Nascondi il pulsante minimappa",-145,updateMicrophones)
     check("hideMic","Hide floating microphone","Nascondi il microfono mobile",-177,updateMicrophones)
+    button(panel,t("Download companion","Scarica la companion"),265,-177,205,showSetup)
     label(panel,t("Chat destination for this session","Destinazione chat per questa sessione"),20,-234,"GameFontNormalLarge")
     local menu=CreateFrame("DropdownButton",nil,panel,"WowStyle1DropdownTemplate")
     menu:SetPoint("TOPLEFT",20,-262)
@@ -750,6 +753,7 @@ end
 local events=CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("GAME_PAD_DISCONNECTED")
 events:SetScript("OnEvent",function(_,event,name)
@@ -758,7 +762,10 @@ events:SetScript("OnEvent",function(_,event,name)
     elseif event=="PLAYER_LOGIN" then
         for _,spec in pairs(gamepadMacros) do migrateGamepadMacro(spec) end
         hookGamepadBar()
-        C_Timer.After(gamepadMode() and 15 or 5,remindSetup)
+    elseif event=="PLAYER_ENTERING_WORLD" then
+        events:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        local wait=gamepadMode() and 15 or 5
+        C_Timer.After(wait,function() remindSetup(wait) end)
     elseif event=="PLAYER_REGEN_DISABLED" then
         if TF.padPicker then TF.padPicker:Hide() end
         if TF.cancelPadChat then TF.cancelPadChat() end

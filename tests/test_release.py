@@ -516,10 +516,11 @@ class AddonTests(unittest.TestCase):
     def test_native_ui_initializes_in_both_locales(self):
         toc=(ROOT/"TalkingForever"/"TalkingForever.toc").read_text("utf8")
         version=next(line.removeprefix("## Version: ") for line in toc.splitlines() if line.startswith("## Version: "))
-        for locale in ("itIT","enUS"):
+        for locale,companion_at_login in (("itIT",False),("enUS",False),("enUS",True)):
             l=LuaRuntime()
             l.globals().locale=locale
             l.globals().addonVersion=version
+            l.globals().companionAtLogin=companion_at_login
             l.execute("""
               ns={}; SlashCmdList={}; UIParent={}; Minimap={}; CLOSE="Close"
               messages={}; timers={}; overrides={}; callbacks={}; signalTiles={}; gamepadButtons={}
@@ -548,6 +549,9 @@ class AddonTests(unittest.TestCase):
               C_AddOns={GetAddOnMetadata=function(name,field)
                   assert(name=='TalkingForever' and field=='Version'); return addonVersion end}
               function GetCurrentKeyBoardFocus() return keyboardFocus end
+              function GetTime() return now or 0 end
+              function IsModifierKeyDown() return modifierDown end
+              function IsMouseButtonDown() return mouseDown end
               function GetBindingAction(key,override) return (override and overrides[key]) or '' end
               function SetOverrideBinding(_,_,key,action) overrides[key]=action end
               function ClearOverrideBindings() overrides={} end
@@ -594,6 +598,7 @@ class AddonTests(unittest.TestCase):
                 local f={scripts={},events={},shown=true}
                 function f:SetText(v) self.text=v; if v=="Prova una scorciatoia" or v=="Test a shortcut" then tester=self end
                   if v=="Prepare action" or v=="Prepara azione" then gamepadButtons[self.point[3]]=self end
+                  if v==ns.t("Download companion","Scarica la companion") then downloadButton=self end
                   if type(v)=="string" and v:find('TF P',1,true) then gamepadMessage=v end
                   if v=="Stop listening" or v=="Termina ascolto" then stopListening=self end
                   if type(v)=="string" and v:find("Ctrl%+J") then lastCheck=v end
@@ -633,6 +638,7 @@ class AddonTests(unittest.TestCase):
                     if e=='ADDON_LOADED' then loader=self end
                     if e=='UPDATE_BINDINGS' then bindingOwner=self end
                 end
+                function f:UnregisterEvent(e) self.events[e]=nil end
                 function f:SetEnabled(v) self.enabled=v end
                 function f:CreateTexture()
                     local texture=CreateFrame('Texture')
@@ -704,19 +710,40 @@ class AddonTests(unittest.TestCase):
               loader.scripts.OnEvent(loader,'ADDON_LOADED','TalkingForever')
               assert(registered and TalkingForeverDB.enabled and channelText.text==ns.t('Choose channel','Scegli canale'))
               assert(channelTag.point[1]=='BOTTOM' and channelTag.point[2]==mic and channelTag.point[3]=='TOP')
-              assert(not mic.shown and not map.shown)
+              assert(not mic.shown and map.shown)
               loader.scripts.OnEvent(loader,'PLAYER_LOGIN')
-              inCombat=true; timers[5](); assert(#messages==0 and not setupPopup)
-              inCombat=false; keyboardFocus={}; timers[30]()
-              assert(#messages==1 and keyboardFocus and not setupPopup and setupShows==0)
-              keyboardFocus=nil; SlashCmdList.TALKINGFOREVER('setup')
+              assert(not timers[5] and not setupPopup)
+              loader.scripts.OnEvent(loader,'PLAYER_ENTERING_WORLD')
+              bindingOwner.scripts.OnEvent(bindingOwner,'PLAYER_ENTERING_WORLD'); timers[0]()
+              bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_ENABLED')
+              now=5; watcher.scripts.OnUpdate(watcher,.13); timers[5]()
+              TalkingForever_ConfirmCompanion()
+              assert(not badge.shown and not ns.companionReady and not ns.companionProbeSince and not setupPopup)
+              bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_DISABLED'); timers[0]()
+              keyboardFocus={}; now=6; watcher.scripts.OnUpdate(watcher,.13); timers[1]()
+              assert(not ns.companionProbeSince and not setupPopup)
+              keyboardFocus=nil; mouseDown=true
+              now=7; watcher.scripts.OnUpdate(watcher,.13); timers[1]()
+              assert(not ns.companionProbeSince and not setupPopup)
+              mouseDown=false
+              now=8; watcher.scripts.OnUpdate(watcher,.13); timers[1]()
+              assert(ns.companionProbeSince==now and not setupPopup)
+              now=12; timers[1](); assert(not setupPopup)
+              if companionAtLogin then
+                  TalkingForever_ConfirmCompanion()
+                  now=13; watcher.scripts.OnUpdate(watcher,.13); timers[1]()
+                  assert(ns.companionReady and mic.shown and setupShows==0)
+                  return
+              end
+              now=13; noPopupSlot=true; timers[1](); assert(not setupPopup)
+              noPopupSlot=false; now=14; timers[1](); assert(setupShows==1 and not keyboardFocus)
               local setupDef=StaticPopupDialogs[setupPopup.key]
               local url='https://github.com/trevonerd/talking-forever/releases'
-              assert(setupDef.button1=='Select link' and setupEdit.text==url)
+              assert(setupDef.button1==ns.t('Select link','Seleziona link') and setupEdit.text==url)
               assert(setupDef.OnAccept(setupPopup) and keyboardFocus==setupEdit and setupEdit.highlighted==url)
               loader.scripts.OnEvent(loader,'PLAYER_REGEN_DISABLED'); assert(not setupPopup)
-              timers[600](); assert(#messages==2 and messages[2]==messages[1] and not setupPopup and setupShows==1)
-              SlashCmdList.TALKINGFOREVER('setup'); assert(setupPopup and setupEdit.text==url)
+              timers[1](); assert(not setupPopup and setupShows==1)
+              downloadButton.scripts.OnClick(); assert(setupPopup and setupEdit.text==url)
               SlashCmdList.TALKINGFOREVER('setup'); assert(setupShows==2)
               bindingOwner.scripts.OnEvent(); timers[0]()
               keyboardFocus={}; TalkingForever_ConfirmCompanion(); assert(not ns.companionReady)
@@ -724,7 +751,11 @@ class AddonTests(unittest.TestCase):
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
               assert(not setupPopup)
               timers[0](); watcher.scripts.OnUpdate(watcher,.13)
-              assert(mic.strata=='MEDIUM' and signalTiles[37].active)
+              assert(mic.strata=='MEDIUM' and badge.shown and signalTiles[37].active)
+              bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_ENABLED')
+              watcher.scripts.OnUpdate(watcher,.13); assert(not badge.shown)
+              bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_DISABLED'); timers[0]()
+              watcher.scripts.OnUpdate(watcher,.13); assert(badge.shown)
               local originalStatus=ns.draftStatus
               local draftBytes=0
               function GetTime() return 1 end
@@ -746,9 +777,9 @@ class AddonTests(unittest.TestCase):
               worldMapOpen=true; callbacks.WorldMapOnShow(); assert(not mic.shown)
               worldMapOpen=false; callbacks.WorldMapOnHide(); watcher.scripts.OnUpdate(watcher,.13)
               assert(mic.shown and signalTiles[37].active)
-               assert(#messages==3 and messages[3]:find('v'..addonVersion..' · Windows companion connected.',1,true))
-              TalkingForever_ConfirmCompanion(); timers[600](); assert(#messages==3 and not setupPopup)
-              SlashCmdList.TALKINGFOREVER('setup'); assert(#messages==3 and setupPopup and setupEdit.text==url)
+              assert(#messages==1 and messages[1]:find('v'..addonVersion..' · Windows companion connected.',1,true))
+              TalkingForever_ConfirmCompanion(); timers[1](); assert(#messages==1 and not setupPopup)
+              downloadButton.scripts.OnClick(); assert(#messages==1 and setupPopup and setupEdit.text==url)
               StaticPopup_Hide(setupPopup.key)
               TalkingForeverDB.hideMap=nil
               map.scripts.OnClick(map,'RightButton')
@@ -788,6 +819,8 @@ class AddonTests(unittest.TestCase):
               map.scripts.OnClick(map,'LeftButton'); assert(opened)
               SlashCmdList.TALKINGFOREVER('')
             """)
+            if companion_at_login:
+                continue
             l.execute("""
               function IsShiftKeyDown() return false end
               function IsControlKeyDown() return true end
@@ -972,7 +1005,8 @@ class AddonTests(unittest.TestCase):
                local previousSetups=setupShows
                SlashCmdList.TALKINGFOREVER('setup')
                SlashCmdList.TALKINGFOREVER('')
-               assert(setupShows==previousSetups and not opened)
+               assert(setupShows==previousSetups+1 and setupPopup and not opened)
+               StaticPopup_Hide(setupPopup.key)
                loader.scripts.OnEvent(loader,'ADDON_LOADED','Blizzard_GamepadActionBars')
                local actions={}
                ns.gamepadAction=function(action) table.insert(actions,action) end
