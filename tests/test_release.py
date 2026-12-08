@@ -623,12 +623,13 @@ class AddonTests(unittest.TestCase):
                     self.scripts[k]=v
                     if k=='OnUpdate' and kind=='Frame' and parent==UIParent and not template then watcher=self end
                 end
-                function f:SetFrameStrata(strata)
-                    self.strata=strata
-                    if strata=='TOOLTIP' and kind=='Frame' then badge=self end
-                end
+                function f:SetFrameStrata(strata) self.strata=strata end
+                function f:GetFrameStrata() return self.strata end
+                function f:SetFrameLevel(level) self.level=level end
+                function f:GetFrameLevel() return rawget(self,'level') or 1 end
                 function f:SetPoint(...)
                     self.point={...}
+                    if kind=='CheckButton' and self.point[3]==-177 then hideMic=self end
                     if kind=='Button' and parent and parent.name=='Talking Forever' and self.point[3]==-262 then padDestinationButton=self end
                 end
                 function f:SetupMenu(fn) self.menu=fn; dropdown=self end
@@ -640,7 +641,8 @@ class AddonTests(unittest.TestCase):
                 end
                 function f:UnregisterEvent(e) self.events[e]=nil end
                 function f:SetEnabled(v) self.enabled=v end
-                function f:CreateTexture()
+                function f:CreateTexture(_,layer)
+                    if kind=='Frame' and parent==UIParent and not template and layer=='OVERLAY' and not badge then badge=self end
                     local texture=CreateFrame('Texture')
                     if self==badge then
                         function texture:SetColorTexture(r,g,b) self.active=g==60/255 or g==122/255 end
@@ -751,7 +753,8 @@ class AddonTests(unittest.TestCase):
               TalkingForever_ConfirmCompanion(); assert(ns.companionReady and mic.shown and map.shown==(locale=='enUS'))
               assert(not setupPopup)
               timers[0](); watcher.scripts.OnUpdate(watcher,.13)
-              assert(mic.strata=='MEDIUM' and badge.shown and signalTiles[37].active)
+              assert(mic.strata=='LOW' and badge.strata==mic.strata and badge.level==mic:GetFrameLevel()+1)
+              assert(badge.shown and signalTiles[37].active and signalTiles[55].active)
               bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_ENABLED')
               watcher.scripts.OnUpdate(watcher,.13); assert(not badge.shown)
               bindingOwner.scripts.OnEvent(bindingOwner,'LOADING_SCREEN_DISABLED'); timers[0]()
@@ -768,15 +771,16 @@ class AddonTests(unittest.TestCase):
               draftBytes=0; keyboardFocus={}; watcher.scripts.OnUpdate(watcher,.13)
               assert(signalTiles[19].active)
               keyboardFocus=nil; InputUtil=nil; ns.draftStatus=originalStatus
-              WorldMapFrame={IsShown=function() return worldMapOpen end}
-              worldMapOpen=true; callbacks.WorldMapOnShow(); watcher.scripts.OnUpdate(watcher,.13)
-              assert(not mic.shown and not signalTiles[37].active and map.shown==(locale=='enUS'))
-              TalkingForeverDB.hideMic=true
-              worldMapOpen=false; callbacks.WorldMapOnHide(); assert(not mic.shown)
-              TalkingForeverDB.hideMic=nil
-              worldMapOpen=true; callbacks.WorldMapOnShow(); assert(not mic.shown)
-              worldMapOpen=false; callbacks.WorldMapOnHide(); watcher.scripts.OnUpdate(watcher,.13)
-              assert(mic.shown and signalTiles[37].active)
+              assert(not callbacks.WorldMapOnShow and not callbacks.WorldMapOnHide)
+              WorldMapFrame={IsShown=function() return true end}
+              hideMic.GetChecked=function() return true end
+              hideMic.scripts.OnClick(hideMic); watcher.scripts.OnUpdate(watcher,.13)
+              assert(not mic.shown and not signalTiles[37].active and not signalTiles[55].active)
+              assert(badge.strata=='TOOLTIP' and map.shown==(locale=='enUS'))
+              hideMic.GetChecked=function() return false end
+              hideMic.scripts.OnClick(hideMic); watcher.scripts.OnUpdate(watcher,.13)
+              assert(mic.shown and badge.strata==mic.strata and badge.level==mic:GetFrameLevel()+1)
+              assert(signalTiles[37].active and signalTiles[55].active)
               assert(#messages==1 and messages[1]:find('v'..addonVersion..' · Windows companion connected.',1,true))
               TalkingForever_ConfirmCompanion(); timers[1](); assert(#messages==1 and not setupPopup)
               downloadButton.scripts.OnClick(); assert(#messages==1 and setupPopup and setupEdit.text==url)

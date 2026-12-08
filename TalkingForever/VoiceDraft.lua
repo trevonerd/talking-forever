@@ -148,7 +148,7 @@ end
 
 function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
     local badge=CreateFrame("Frame",nil,UIParent)
-    badge:SetFrameStrata("TOOLTIP")
+    local badgeLevel=badge:GetFrameLevel()
     badge:Hide()
     -- Two bevels around the original microphone. Each metal finish has its own highlights.
     local tiles,layout,valuesByTile,enabledTiles={},{},{},{}
@@ -349,6 +349,9 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
         if mapButton then mapButton.glyph:SetShown(host~=mapButton) end
         if px~=scale or anchor~=host then
             scale,anchor=px,host
+            -- The grille and its signal pixels must be covered along with the floating button.
+            badge:SetFrameStrata(showMic and mic:GetFrameStrata() or "TOOLTIP")
+            badge:SetFrameLevel(showMic and mic:GetFrameLevel()+1 or badgeLevel)
             glyph:SetShown(host==mic or host==mapButton)
             badge:ClearAllPoints()
             if host==UIParent then

@@ -316,7 +316,7 @@ local function setup()
     TF.db.padDestination={kind="ASK"}
     local mic=CreateFrame("Button","TalkingForeverMicrophone",UIParent)
     mic:SetSize(40,40)
-    mic:SetFrameStrata("MEDIUM")
+    mic:SetFrameStrata("LOW")
     mic:SetClampedToScreen(true)
     mic:SetMovable(true)
     local function slotTexture(layer, atlas, fallback)
@@ -415,12 +415,8 @@ local function setup()
         end)
     end
     check("enabled","Let Talking Forever open and fill WoW chat","Consenti a Talking Forever di aprire la chat e scriverci",-113)
-    local function updateFloatingMic()
-        local mapOpen=WorldMapFrame and WorldMapFrame:IsShown()
-        mic:SetShown(TF.companionReady and not TF.db.hideMic and not mapOpen or false)
-    end
     local function updateMicrophones()
-        updateFloatingMic()
+        mic:SetShown(TF.companionReady and not TF.db.hideMic or false)
         minimap:SetShown(not TF.db.hideMap)
         if TF.companionReady then
             info:SetText(t("Click the floating microphone to open chat and dictate. Review the message, then press Enter to send.",
@@ -708,8 +704,6 @@ local function setup()
         GameTooltip:Show()
     end)
     minimap:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    EventRegistry:RegisterCallback("WorldMapOnShow",updateFloatingMic,mic)
-    EventRegistry:RegisterCallback("WorldMapOnHide",updateFloatingMic,mic)
     updateMicrophones()
     local stop=button(UIParent,t("Stop listening","Termina ascolto"),0,0,142,function()
         gamepadListening=nil

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9
+
+- The floating microphone stays behind the shop, character menus, and other WoW windows. Opening the world map leaves the microphone visible wherever the map does not cover it.
+
 ## 1.0.8
 
 - The addon gives the Windows companion time to connect after the world loads. If it is still missing, the download popup appears once per UI session when chat and controls are idle.

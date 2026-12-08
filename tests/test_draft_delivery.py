@@ -229,7 +229,8 @@ class DraftTests(unittest.TestCase):
         lua.execute("""
             ns={t=function(en,it) return en end,db={enabled=true}}
             mic={IsVisible=function() return true end, GetLeft=function() return 1810 end,
-                 GetTop=function() return 560 end, GetWidth=function() return 40 end}
+                 GetTop=function() return 560 end, GetWidth=function() return 40 end,
+                 GetFrameStrata=function() return "LOW" end, GetFrameLevel=function() return 1 end}
             ns.choosingDestination=function() return choosing end
             ChatFrameUtil={GetActiveWindow=function() return nil end}
             ns.activeChatBox=ChatFrameUtil.GetActiveWindow
