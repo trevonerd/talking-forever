@@ -2,7 +2,7 @@
 local _, TF = ...
 local current, lastKind, lastTarget, lastText, prepared, preparedText
 local uninterrupted = false
-local reset, openedRoute, padSend, lastSend
+local reset, openedRoute, padSend, lastSend, noteWimSend
 local observed = setmetatable({}, {__mode="k"})
 local function interrupt(box)
     if current == box then
@@ -21,7 +21,9 @@ local function observe(box, wim)
     end)
     if wim then
         box:HookScript("OnEnterPressed",function(self)
-            if current==self and lastText and lastText~="" and self:GetText()=="" then TF.remember(self) end
+            if current~=self or not lastText or not lastText:find("%S") or InCombatLockdown() then return end
+            local value=self:GetText()
+            if (not issecretvalue or not issecretvalue(value)) and value=="" then noteWimSend(self) end
         end)
     end
     if hooksecurefunc and box.ClearChat then
@@ -50,6 +52,14 @@ local serial = math.random(1, 16777214)
 local destinations, nextDestination = {}, math.random(1, 16777214)
 local destination, fingerprint
 local revision = 0
+noteWimSend=function(box)
+    local route=TF.context(box)
+    if not route or route.kind~=lastKind or route.target~=lastTarget then return end
+    TF.remember(box)
+    if GetTime then
+        lastSend={box=box,id=serial,rev=revision,dest=destination,used=#lastText,hash=fingerprint,expires=GetTime()+2}
+    end
+end
 reset = function()
     openedRoute=nil
     uninterrupted = false
@@ -146,6 +156,49 @@ function TF.focusPausedDraft()
     end
 end
 
+-- Small position marker for cold starts and drags. Only geometry is encoded here.
+-- Parenting to the badge also hides the marker during loading and UI hides.
+local function createLocator(badge)
+    local frame=CreateFrame("Frame",nil,badge)
+    frame:Hide()
+    local tiles={}
+    local lastX,lastY,scale
+    return function(px)
+        local left,top=badge:GetLeft(),badge:GetTop()
+        if not left or not top or px<=0 then frame:Hide(); return end
+        local x=math.floor((left-UIParent:GetLeft())/px+.5)
+        local y=math.floor((UIParent:GetTop()-top)/px+.5)
+        if x<0 or y<0 or x>65535 or y>65535 then frame:Hide(); return end
+        if scale~=px then
+            scale=px
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",12*px,-12*px)
+            frame:SetSize(24*px,6*px)
+            for i=1,16 do
+                local tile=tiles[i] or frame:CreateTexture(nil,"OVERLAY")
+                tiles[i]=tile
+                tile:ClearAllPoints()
+                tile:SetPoint("TOPLEFT",frame,"TOPLEFT",math.floor((i-1)/2)*3*px,-((i-1)%2)*3*px)
+                tile:SetSize(3*px,3*px)
+            end
+        end
+        if x~=lastX or y~=lastY then
+            lastX,lastY=x,y
+            local data={219,93,math.floor(x/256),x%256,math.floor(y/256),y%256,0,0}
+            for i=1,6 do
+                data[7]=(data[7]+i*data[i])%251
+                data[8]=(data[8]+data[i])%251
+            end
+            for i,tile in ipairs(tiles) do
+                local byte=data[math.ceil(i/2)]
+                local v=i%2==1 and math.floor(byte/16) or byte%16
+                tile:SetColorTexture(16*(1+math.floor(v/4))/255,16*(1+v%4)/255,24/255,1)
+            end
+        end
+        frame:Show()
+    end
+end
+
 function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
     local badge=CreateFrame("Frame",nil,UIParent)
     local badgeLevel=badge:GetFrameLevel()
@@ -190,6 +243,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
         notch:SetColorTexture(colour[1]/255,colour[2]/255,colour[3]/255,1)
         notches[i]=notch
     end
+    local updateLocator=createLocator(badge)
     local bindingOwner=CreateFrame("Frame",nil,UIParent)
     local bridgeKey, bridgeAction, repeatKey
     local function bindingValid(key,action)
@@ -332,7 +386,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
                 showDestination(route,activeChat,flags==8,selected)
             end
         end
-        if not id and not canOpen and not canConfirm and not showMic and not showGamepad then
+        if not id and not canOpen and not canConfirm and not showMic and not showGamepad and not (TF.choosingDestination and TF.choosingDestination()) then
             badge:Hide()
             TF.companionProbeSince=nil
             if mapButton then mapButton.glyph:Show() end
@@ -376,7 +430,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
                 tiles[i]:SetSize(3*px,3*px)
             end
         end
-        local showCommands=(showMic or showGamepad) and true or false
+        local showCommands=(showMic or showGamepad or (TF.choosingDestination and TF.choosingDestination())) and true or false
         if showCommands~=commandsVisible then
             for i=37,54 do showTile(i,showCommands) end
             commandsVisible=showCommands
@@ -458,6 +512,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
             drawRows(values,0)
         end
         badge:Show()
+        updateLocator(px)
         if canConfirm and badge:IsVisible() and not IsModifierKeyDown() and not IsMouseButtonDown() then
             TF.companionProbeSince=TF.companionProbeSince or GetTime()
         else

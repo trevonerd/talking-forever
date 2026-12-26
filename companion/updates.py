@@ -52,12 +52,17 @@ def download_update(current, folder):
     if len(raw) > 512 * 1024:
         raise ValueError("Release response is too large")
     release = json.loads(raw)
+    if not isinstance(release,dict) or not isinstance(release.get("assets"),list) or not all(
+            isinstance(asset,dict) for asset in release["assets"]):
+        raise ValueError("Invalid release metadata")
     tag = release["tag_name"]
     if release["draft"] or release["prerelease"] or not re.fullmatch("v" + VERSION_PATTERN, tag):
         raise ValueError("Expected a stable release tag")
     version = tag[1:]
     path = folder / "TalkingForever-setup.exe"
-    if tuple(map(int, version.split("."))) <= tuple(map(int, current.split("."))):
+    base,_,suffix=current.partition("-")
+    available,installed=tuple(map(int,version.split("."))),tuple(map(int,base.split(".")))
+    if available<installed or (available==installed and not suffix):
         path.unlink(missing_ok=True)
         return None
 

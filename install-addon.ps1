@@ -56,6 +56,8 @@ foreach ($name in $names) {
             $content=[IO.File]::ReadAllText($src).Replace('TalkingForever','TalkingForeverTest').Replace('TALKINGFOREVER','TALKINGFOREVERTEST')
             $content=$content.Replace('Talking Forever','Talking Forever Test')
             $content=$content.Replace('TF Push-to-Talk','TFT Push-to-Talk').Replace('TF Continuous','TFT Continuous')
+            $content=$content.Replace('name="TF P"','name="TFT P"').Replace('name="TF C"','name="TFT C"')
+            $content=$content.Replace('"/tf"','"/tft"').Replace('"/talkingforever"','"/talkingforevertest"')
             $newline=[Environment]::NewLine
             if ($name -eq 'TalkingForever.toc') {
                 $content='## DefaultState: disabled'+$newline+$content

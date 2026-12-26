@@ -29,7 +29,7 @@ class InstallerPolicy(unittest.TestCase):
     def test_per_user_default(self):
         setup = section("Setup").splitlines()
         self.assertIn("PrivilegesRequired=lowest", setup)
-        self.assertIn(r"DefaultDirName={localappdata}\Programs\Talking Forever", setup)
+        self.assertIn(r"DefaultDirName={localappdata}\Programs\Talking Forever Alpha", setup)
         self.assertFalse(any(line.startswith("PrivilegesRequiredOverridesAllowed=") for line in setup))
 
     def test_interactive_retry(self):
@@ -110,6 +110,11 @@ class DestinationAccess(unittest.TestCase):
         self.deny(denied, "AD")
         self.install(denied / "Apps" / "Talking Forever", 7)
         self.assertEqual(list(denied.iterdir()), [])
+
+    def test_existing_destination_denies_new_folders(self):
+        dest = self.base / "Talking Forever"
+        self.deny(dest, "AD")
+        self.install(dest, 7)
 
     def test_existing_destination_denies_new_files(self):
         dest = self.base / "Talking Forever"

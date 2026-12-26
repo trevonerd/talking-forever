@@ -24,7 +24,7 @@ if not args.addon_only:
             parser.error("The companion executable has no version information")
         info=binary.VS_FIXEDFILEINFO[0]
         companion_version=f"{info.FileVersionMS >> 16}.{info.FileVersionMS & 0xffff}.{info.FileVersionLS >> 16}"
-    if companion_version!=version:
+    if companion_version!=version.partition("-")[0]:
         parser.error(f"Expected matching addon and companion versions, got {version} and {companion_version}")
 args.release.mkdir(parents=True,exist_ok=True)
 

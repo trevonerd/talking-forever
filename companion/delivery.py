@@ -24,6 +24,8 @@ WIDE,DRAFT_HIGH,MIC_HIGH,MIC_BOUNDS_HIGH = 24,54,81,102
 STRIP_WIDTH,STRIP_HEIGHT = 102,6
 GAMEPAD_STRIP_WIDTH = 120
 STRIP_INSET = 12
+LOCATOR_WIDTH = 24
+SEARCH_MARGIN = 3
 
 GRILLE_WIDTH,GRILLE_HEIGHT=42,42
 GRILLE_BYTES=4*GRILLE_WIDTH*GRILLE_HEIGHT
@@ -61,7 +63,7 @@ def _gold_range(pixels,stride,x=0,y=0):
         if not all(14<=high[i]-low[i]<=37 for i in (0,2)): return None
     return ((refs[0],refs[1]),(refs[2],refs[3]))
 
-def _find_grille(pixels,width,height):
+def _find_grille(pixels,width,height,*,expected=None):
     if width<GRILLE_WIDTH or height<GRILLE_HEIGHT: return None
     blue=np.frombuffer(pixels,dtype=np.uint8).reshape(height,width,4)[:,:,0]
     rows,cols=height-GRILLE_HEIGHT+1,width-GRILLE_WIDTH+1
@@ -92,6 +94,7 @@ def _find_grille(pixels,width,height):
                     for u in range(max(0,x-2),min(cols,x+3)) if matches[v,u]]
         best=max(q for q,_,_ in candidates)
         points=[(u,v) for q,u,v in candidates if q==best]
+        if expected in points: return expected
         cx=sum(u for u,_ in points)/len(points)
         cy=sum(v for _,v in points)/len(points)
         return min(points,key=lambda p:((p[0]-cx)**2+(p[1]-cy)**2,-p[1],-p[0]))
@@ -263,6 +266,27 @@ def decode_mic(hwnd,pixels):
                     gamepad=GamepadSignal(pad[1],pad[2]+256*pad[3],pad[4])
             return MicSignal(epoch,rows[5],rows[6],bool(rows[7]),bounds,gamepad)
 
+def _locate_badge(capture,width,height):
+    """Read the fixed 24x6 marker, then verify the actual packet near its coordinates."""
+    if width<GRILLE_WIDTH or height<GRILLE_HEIGHT:
+        return None
+    marker=capture(STRIP_INSET,STRIP_INSET,LOCATOR_WIDTH,STRIP_HEIGHT)
+    if not marker: return None
+    data=strip_rows(marker,0,8,LOCATOR_WIDTH)
+    if (len(data)!=8 or data[:2]!=[219,93] or data[7]!=sum(data[:6])%251
+            or data[6]!=sum(i*v for i,v in enumerate(data[:6],1))%251):
+        return None
+    x,y=256*data[2]+data[3],256*data[4]+data[5]
+    if x+GRILLE_WIDTH>width or y+GRILLE_HEIGHT>height:
+        return None
+    left,top=max(0,x-SEARCH_MARGIN),max(0,y-SEARCH_MARGIN)
+    w=min(width,x+GRILLE_WIDTH+SEARCH_MARGIN)-left
+    h=min(height,y+GRILLE_HEIGHT+SEARCH_MARGIN)-top
+    frame=capture(left,top,w,h)
+    offset=_find_grille(frame,w,h,expected=(x-left,y-top)) if frame else None
+    if offset is not None:
+        return left+offset[0],top+offset[1]
+
 def read_badge(hwnd,decoder=decode):
     """Read the cached icon rectangle; locate it again only after losing its signature."""
     global _grille_hwnd,_grille_position,_next_search
@@ -275,7 +299,14 @@ def read_badge(hwnd,decoder=decode):
         memory=make_dc(desktop)
         if not memory: return None
         import struct
+        bounds=W.RECT()
+        if not get_client_rect(hwnd,C.byref(bounds)): return None
         def capture(x,y,width,height):
+            # A stale cache after a resize must never read outside the client.
+            if (min(x,y)<0 or x+width>bounds.right or y+height>bounds.bottom
+                    or width*height>max(WIDE*MIC_BOUNDS_HIGH,
+                        (GRILLE_WIDTH+2*SEARCH_MARGIN)*(GRILLE_HEIGHT+2*SEARCH_MARGIN))):
+                return None
             point=W.POINT(x,y)
             if not client_to_screen(hwnd,C.byref(point)): return None
             header=C.create_string_buffer(struct.pack("<IiiHHIIiiII",40,width,-height,1,32,0,0,0,0,0,0))
@@ -297,8 +328,7 @@ def read_badge(hwnd,decoder=decode):
             frame=capture(x,y,width,height)
             return decoder(hwnd,frame) if frame else None
 
-        bounds=W.RECT()
-        if get_client_rect(hwnd,C.byref(bounds)) and bounds.right>=STRIP_WIDTH+4 and bounds.bottom>=STRIP_HEIGHT+1:
+        if bounds.right>=STRIP_WIDTH+4 and bounds.bottom>=STRIP_HEIGHT+1:
             if hwnd!=_grille_hwnd:
                 _grille_hwnd,_grille_position,_next_search=hwnd,None,0.
             if _grille_position is not None:
@@ -308,12 +338,10 @@ def read_badge(hwnd,decoder=decode):
                 _grille_position=None
             now=monotonic()
             if now>=_next_search and decoder in (decode_mic,companion_key):
-                _next_search=now+2
-                frame=capture(0,0,bounds.right,bounds.bottom)
-                if frame:
-                    _grille_position=_find_grille(frame,bounds.right,bounds.bottom)
-                    if _grille_position is not None:
-                        return read_region(*_grille_position,GRILLE_WIDTH,GRILLE_HEIGHT)
+                _next_search=now+.15
+                _grille_position=_locate_badge(capture,bounds.right,bounds.bottom)
+                if _grille_position is not None:
+                    return read_region(*_grille_position,GRILLE_WIDTH,GRILLE_HEIGHT)
             # Previous addon versions used fixed screen positions.
             width=GAMEPAD_STRIP_WIDTH if decoder is decode_mic and bounds.right>=GAMEPAD_STRIP_WIDTH+4 else STRIP_WIDTH
             if bounds.right>=width+STRIP_INSET and bounds.bottom>=STRIP_HEIGHT+STRIP_INSET:

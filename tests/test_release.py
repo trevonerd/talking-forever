@@ -117,6 +117,9 @@ class Controls(unittest.TestCase):
             self.addCleanup(root.destroy)
             app = Mock(root=root, cfg=cfg, t=lambda en, it: en)
             setup = ControlSetup(app)
+            self.assertEqual(setup.mode.current(),1)
+            setup.mode.current(0)
+            setup.refresh()
             setup.win.focus_force()
             root.update()
             import os
@@ -781,7 +784,7 @@ class AddonTests(unittest.TestCase):
               hideMic.scripts.OnClick(hideMic); watcher.scripts.OnUpdate(watcher,.13)
               assert(mic.shown and badge.strata==mic.strata and badge.level==mic:GetFrameLevel()+1)
               assert(signalTiles[37].active and signalTiles[55].active)
-              assert(#messages==1 and messages[1]:find('v'..addonVersion..' · Windows companion connected.',1,true))
+              assert(#messages==1 and messages[1]:find('v'..addonVersion..ns.t(' · Windows companion detected.', ' · Companion Windows rilevata.'),1,true))
               TalkingForever_ConfirmCompanion(); timers[1](); assert(#messages==1 and not setupPopup)
               downloadButton.scripts.OnClick(); assert(#messages==1 and setupPopup and setupEdit.text==url)
               StaticPopup_Hide(setupPopup.key)
@@ -1006,6 +1009,18 @@ class AddonTests(unittest.TestCase):
                picker.scripts.OnGamePadButtonDown(picker,'PAD2')
                assert(not picked and not picker:IsShown())
                ns.prepare=saved
+               assert(TalkingForeverDB.padDestination==nil)
+               ns.choose()
+               gamepadMode=false
+               ns.gamepadStatus(nil,false)
+               assert(not picker:IsShown())
+               inCombat=true
+               opened=false
+               SlashCmdList.TALKINGFOREVER('')
+               SlashCmdList.TALKINGFOREVER('setup')
+               assert(not opened and not setupPopup)
+               inCombat=false
+               gamepadMode=true
                local previousSetups=setupShows
                SlashCmdList.TALKINGFOREVER('setup')
                SlashCmdList.TALKINGFOREVER('')

@@ -41,6 +41,7 @@ StaticPopupDialogs[companionDialog] = {
 
 local setupShown = false
 local function showSetup()
+    if InCombatLockdown() then return end
     local dialog = StaticPopup_FindVisible(companionDialog) or StaticPopup_Show(companionDialog)
     if dialog then setupShown = true end
     return dialog
@@ -76,6 +77,7 @@ local function button(parent, text, x, y, w, action)
     return b
 end
 function TF.choose()
+    if InCombatLockdown() or not TF.db.enabled then return end
     if gamepadMode() then TF.choosePadDestination(); return end
     if not popup then
         popup = CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
@@ -100,7 +102,11 @@ function TF.choose()
         target:SetSize(280,25)
         target:SetAutoFocus(false)
         target:SetMaxLetters(80)
-        target:SetScript("OnEscapePressed",function() popup:Hide() end)
+        local function cancel()
+            popup:Hide()
+            if TF.micAction then TF.micAction(2) end
+        end
+        target:SetScript("OnEscapePressed",cancel)
         label(popup,t("Player name or joined channel name / number","Nome del giocatore o nome / numero del canale"),19,-188)
         local function typedDestination(kind)
             local value=strtrim(target:GetText())
@@ -126,7 +132,7 @@ function TF.choose()
         end
         local whisper=button(popup,TF.labels.WHISPER,18,-248,144,function() addressed("WHISPER") end)
         local channel=button(popup,TF.labels.CHANNEL,168,-248,144,function() addressed("CHANNEL") end)
-        button(popup,CLOSE,18,-291,120,function() popup:Hide() end)
+        button(popup,CLOSE,18,-291,120,cancel)
         local function updateAddressed()
             whisper:SetEnabled(typedDestination("WHISPER")~=nil)
             channel:SetEnabled(typedDestination("CHANNEL")~=nil)
@@ -151,6 +157,7 @@ function TF.choose()
     popup:Show()
 end
 function TalkingForever_Settings()
+    if InCombatLockdown() then return end
     if gamepadMode() then gamepadOptions()
     elseif category then Settings.OpenToCategory(category:GetID()) end
 end
@@ -160,7 +167,7 @@ local gamepadMacros={
     continuous={name="TF C",previous="TF Continuous",command="gamepadcontinuous",marker="# Talking Forever: Continuous",icon=134331},
 }
 local oldGamepadIcon="Interface\\AddOns\\TalkingForever\\Microphone"
-local hookedBar, heldIndex, heldDevice, heldButton, gamepadListening
+local hookedBar, heldIndex, heldDevice, heldButton, gamepadListening, holdDeadline
 local function resetGamepad()
     if heldIndex or gamepadListening then TF.gamepadAction(5) end
     heldIndex,heldDevice,heldButton,gamepadListening=nil,nil,nil,nil
@@ -199,7 +206,7 @@ local function hookGamepadBar()
             or which and which~="LeftButton" then return end
         if not down then
             if heldIndex==index then
-                heldIndex,heldDevice,heldButton=nil,nil,nil
+                heldIndex,heldDevice,heldButton,holdDeadline=nil,nil,nil,nil
                 TF.gamepadAction(2)
             end
             return
@@ -213,6 +220,8 @@ local function hookGamepadBar()
         if body==gamepadMacros.ptt.marker and not heldIndex then
             heldIndex=index
             heldDevice,heldButton=trackHeldButton(index)
+            -- Unmapped slots still get normal key-up, but must never latch forever.
+            if not heldDevice then holdDeadline=GetTime()+27 end
             TF.gamepadAction(1)
         elseif body==gamepadMacros.continuous.marker then
             gamepadListening=not gamepadListening
@@ -313,7 +322,8 @@ local function setup()
     if type(TF.db.mapAngle) ~= "number" then TF.db.mapAngle=nil end
     TF.db.mapGap=nil
     TF.db.destination="ASK"
-    TF.db.padDestination={kind="ASK"}
+    TF.db.padDestination=nil
+    TF.padDestination={kind="ASK"}
     local mic=CreateFrame("Button","TalkingForeverMicrophone",UIParent)
     mic:SetSize(40,40)
     mic:SetFrameStrata("LOW")
@@ -487,11 +497,11 @@ local function setup()
     menu:SetupMenu(function(_,root) destinationChoices(root) end)
     padDestination=button(panel,TF.labels[TF.db.destination],20,-262,238,function()
         local current=0
-        for i,kind in ipairs(categories) do if kind==TF.db.padDestination.kind then current=i; break end end
+        for i,kind in ipairs(categories) do if kind==TF.padDestination.kind then current=i; break end end
         for offset=1,#categories do
             local kind=categories[(current+offset-1)%#categories+1]
             if canChoose(kind) then
-                TF.db.padDestination={kind=kind}
+                TF.padDestination={kind=kind}
                 updateDestination()
                 menu:Update()
                 break
@@ -499,13 +509,17 @@ local function setup()
         end
     end)
     padDestination:Hide()
-    panel:HookScript("OnShow",function()
+    local panelPad
+    local function refreshPanel()
         local pad=gamepadMode() and true or false
+        panelPad=pad
         updateDestination()
         menu:SetShown(not pad)
         padDestination:SetShown(pad)
-    end)
+    end
+    panel:HookScript("OnShow",refreshPanel)
     local function showDestinationMenu(owner)
+        if InCombatLockdown() then return end
         if gamepadMode() then gamepadOptions(); return end
         GameTooltip:Hide()
         MenuUtil.CreateContextMenu(owner,function(_,root)
@@ -550,6 +564,7 @@ local function setup()
     mic:SetScript("OnHide",stopMicDrag)
     mic:SetScript("OnClick",function(self,which)
         if micDragged then micDragged=false; return end
+        if InCombatLockdown() then return end
         if which=="RightButton" then showDestinationMenu(self)
         elseif which=="MiddleButton" then TF.micAction(3)
         elseif not TF.db.enabled then
@@ -577,7 +592,8 @@ local function setup()
         else
             GameTooltip:AddLine(t("Left-click to start or finish dictation.","Clic sinistro per avviare o terminare la dettatura."))
         end
-        GameTooltip:AddLine(t("Right-click to change destination.","Clic destro per cambiare destinazione."))
+        GameTooltip:AddLine(gamepadMode() and t("Choose a destination in Gamepad settings.","Scegli una destinazione nelle opzioni Gamepad.")
+            or t("Right-click to change destination.","Clic destro per cambiare destinazione."))
         GameTooltip:AddLine(t("Middle-click to cancel the current phrase.","Clic centrale per annullare la frase in corso."),1,1,1,true)
         GameTooltip:Show()
     end)
@@ -612,6 +628,7 @@ local function setup()
             (_G["BINDING_NAME_"..action] or action) or t("Available in WoW","Libero in WoW")))
     end
     probe=button(panel,t("Test a shortcut","Prova una scorciatoia"),20,-451,230,function()
+        if InCombatLockdown() then return end
         if listen:IsShown() then finish(); return end
         listen:Show()
         listen:SetFocus()
@@ -650,6 +667,17 @@ local function setup()
     end
     gamepadSetting("ptt","Hold to talk","Tieni premuto per parlare",-54)
     gamepadSetting("continuous","Continuous listening","Ascolto continuo",-90)
+    local lock=button(gamepadPanel,"",20,-197,225,function(self)
+        TF.db.lockMic=not TF.db.lockMic
+        self:SetText(TF.db.lockMic and t("Unlock microphone","Sblocca microfono") or t("Lock microphone","Blocca microfono"))
+    end)
+    gamepadPanel:HookScript("OnShow",function()
+        lock:SetText(TF.db.lockMic and t("Unlock microphone","Sblocca microfono") or t("Lock microphone","Blocca microfono"))
+    end)
+    button(gamepadPanel,t("Reset microphone","Ripristina microfono"),250,-197,219,function()
+        TF.db.micX,TF.db.micY=nil,nil
+        placeMic()
+    end)
     Settings.RegisterCanvasLayoutSubcategory(category,gamepadPanel,"Gamepad")
     category:SetExpanded(true)
     Settings.RegisterAddOnCategory(category)
@@ -715,12 +743,20 @@ local function setup()
     stop:Hide()
     local stopAnchor
     function TF.gamepadStatus(box,readyDraft)
-        local active=TF.companionReady and TF.db.enabled and gamepadMode() and not InCombatLockdown() and hookedBar~=nil
+        local pad=gamepadMode() and true or false
+        if not pad and TF.padPicker and TF.padPicker:IsShown() then
+            TF.padPicker:Hide()
+            TF.micAction(2)
+        end
+        if panel:IsShown() and panelPad~=pad and not InCombatLockdown() then refreshPanel() end
+        local active=TF.companionReady and TF.db.enabled and pad and not InCombatLockdown() and hookedBar~=nil
         if not active then
+            resetGamepad()
+        elseif holdDeadline and GetTime()>=holdDeadline then
             resetGamepad()
         elseif heldDevice then
             local state=C_GamePad.GetDeviceMappedState(heldDevice)
-            if not state or state.buttons[heldButton]==false then
+            if not state or not state.buttons or state.buttons[heldButton]~=true then
                 -- A menu may take input before the bar sees the release. Discard that recording.
                 resetGamepad()
             end
@@ -738,10 +774,15 @@ local function setup()
         hideSetup()
         updateMicrophones()
         local version=C_AddOns.GetAddOnMetadata(addonName,"Version")
-        TF.notice("v" .. version .. " · Windows companion connected. Ready to dictate.")
+        TF.notice("v" .. version .. t(" · Windows companion detected. Check the tray for microphone status.",
+            " · Companion Windows rilevata. Controlla il microfono nell’area di notifica."))
     end,minimap)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText",function(_,box)
-        if TF.db.enabled then TF.noteChatSend(box); TF.remember(box) end
+        if not TF.db.enabled or InCombatLockdown() or not box then return end
+        local text=box:GetText()
+        if (issecretvalue and issecretvalue(text)) or not text or not text:find("%S") or text:match("^%s*/") then return end
+        TF.noteChatSend(box)
+        TF.remember(box)
     end,TF)
 end
 local events=CreateFrame("Frame")

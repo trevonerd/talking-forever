@@ -1,15 +1,15 @@
 [Setup]
-AppId={{E596A301-6BDA-4CB0-A81E-A0C45B63089A}
-AppName=Talking Forever
+AppId=TalkingForeverAlpha
+AppName=Talking Forever Alpha
 AppVersion={#ReleaseVersion}
 AppPublisher=Trevisoft
 AppPublisherURL=https://trevisoft.dev
 AppSupportURL=https://github.com/trevonerd/talking-forever
 AppUpdatesURL=https://github.com/trevonerd/talking-forever/releases
-VersionInfoVersion={#ReleaseVersion}
+VersionInfoVersion={#NumericVersion}
 VersionInfoDescription=Talking Forever Windows Companion Setup
-DefaultDirName={localappdata}\Programs\Talking Forever
-DefaultGroupName=Talking Forever
+DefaultDirName={localappdata}\Programs\Talking Forever Alpha
+DefaultGroupName=Talking Forever Alpha
 DisableProgramGroupPage=yes
 DisableStartupPrompt=yes
 DisableWelcomePage=no
@@ -44,6 +44,7 @@ it.FinishedLabel=Apri Talking Forever per provare il microfono. Installa separat
 
 [CustomMessages]
 DestinationDenied=Windows denied access to "%1" (error 5).%n%nChoose a folder where your account can create files and folders. You can use the same drive outside Program Files.
+it.DestinationDenied=Windows ha negato l'accesso a "%1" (errore 5).%n%nScegli una cartella in cui puoi creare file e sottocartelle, anche sullo stesso disco fuori da Programmi.
 en.DownloadBase=Download the Balanced speech model (60 MB, requires internet)
 it.DownloadBase=Scarica il modello vocale Balanced (60 MB, richiede Internet)
 en.CompanionOpen=Talking Forever is still running. When you're ready to switch, select Exit from its notification icon, then open the installed copy from Start.
@@ -58,11 +59,11 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "\models\*"; Flags: ignoreve
 Source: "{#BaseUrl}"; DestDir: "{app}\models"; DestName: "{#BaseName}"; ExternalSize: {#BaseSize}; Hash: "{#BaseHash}"; Flags: external download ignoreversion; Tasks: basemodel; Check: NeedsBaseModel
 
 [Icons]
-Name: "{group}\Talking Forever"; Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\Talking Forever"; Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Talking Forever Alpha"; Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\Talking Forever Alpha"; Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TalkingForever"; ValueData: """{app}\TalkingForever.exe"" --tray"; Check: CompanionStartsWithWindows
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TalkingForeverAlpha"; ValueData: """{app}\TalkingForever.exe"" --tray"; Check: CompanionStartsWithWindows
 
 [Run]
 Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Talking Forever}"; Flags: nowait postinstall skipifsilent; Check: CompanionCanLaunch
@@ -70,7 +71,7 @@ Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"; Description: "{cm:Lau
 [Code]
 const
   StartupKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-  StartupName = 'TalkingForever';
+  StartupName = 'TalkingForeverAlpha';
   FileAddFile = 2;
   FileAddSubdirectory = 4;
   ShareReadWriteDelete = 7;
@@ -93,7 +94,7 @@ var
 begin
   Result := '';
   Dir := RemoveBackslashUnlessRoot(WizardDirValue);
-  Access := FileAddFile;
+  Access := FileAddFile or FileAddSubdirectory;
   { Check the first directory Setup must write to without creating anything. }
   while not DirExists(Dir) do begin
     if FileExists(Dir) then

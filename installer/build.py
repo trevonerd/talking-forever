@@ -54,7 +54,7 @@ def main():
             parser.error("The companion executable has no version resource")
         candidate = info[0]
         built_version = f"{candidate.FileVersionMS >> 16}.{candidate.FileVersionMS & 0xffff}.{candidate.FileVersionLS >> 16}"
-    if built_version != version:
+    if built_version != version.partition("-")[0]:
         parser.error(f"The companion reports {built_version}. Expected {version} from the addon")
 
     sys.path.insert(0, str(project / "companion"))
@@ -67,7 +67,7 @@ def main():
         create_artwork(project / "companion", Path(staging))
         subprocess.run([
             str(args.compiler.resolve()), "/Qp", f"/O{args.output.resolve()}",
-            f"/DReleaseVersion={version}", f"/DPayload={portable}", f"/DArtwork={staging}",
+            f"/DReleaseVersion={version}", f"/DNumericVersion={built_version}", f"/DPayload={portable}", f"/DArtwork={staging}",
             f"/DBaseName={name}", f"/DBaseSize={size}", f"/DBaseHash={sha}", f"/DBaseUrl={url}",
             str(Path(__file__).with_name("companion.iss").resolve()),
         ], check=True)

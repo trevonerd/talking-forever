@@ -18,6 +18,7 @@ class Pads:
     def __init__(self):
         self.dll=c.CDLL(str(library_path()))
         self.devices={}
+        self.triggers={}
         self.next_scan=0
         ptr,integer,byte=c.c_void_p,c.c_int,c.c_ubyte
         signatures={
@@ -43,6 +44,8 @@ class Pads:
 
     def poll(self):
         states=[]
+        self.ids=[]
+        self.lost_ids=set()
         lost=False
         if not self.initialized: return states,lost
         self.PumpEvents()
@@ -60,13 +63,18 @@ class Pads:
             if not attached:
                 (self.GameControllerClose if mapped else self.JoystickClose)(h)
                 del self.devices[idx]
+                self.lost_ids.add(idx)
+                self.triggers.pop(idx,None)
                 lost=True
                 continue
             if mapped:
                 buttons={v for i,v in enumerate(BUTTONS) if self.GameControllerGetButton(h,i)}
                 for i,trigger in ((4,"LT"),(5,"RT")):
-                    if self.GameControllerGetAxis(h,i)>16000: buttons.add(trigger)
+                    threshold=13000 if trigger in self.triggers.get(idx,()) else 16000
+                    if self.GameControllerGetAxis(h,i)>threshold: buttons.add(trigger)
+                self.triggers[idx]=buttons & {"LT","RT"}
             else:
                 buttons={f"B{i+1}" for i in range(min(128,self.JoystickNumButtons(h))) if self.JoystickGetButton(h,i)}
+            self.ids.append(idx)
             states.append(buttons)
         return states,lost

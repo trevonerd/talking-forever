@@ -213,7 +213,7 @@ def build_window(app):
     app.update_row=ttk.Frame(body)
     app.update_label=ttk.Label(app.update_row,style="Section.TLabel")
     app.update_label.pack(side="left")
-    app.update_button=ttk.Button(app.update_row,text=t("Install update","Installa aggiornamento"),
+    app.update_button=ttk.Button(app.update_row,text=t("Open Windows setup","Apri installer Windows"),
                                   command=app.install_update)
     app.update_button.pack(side="right")
     heading=ttk.Frame(body)

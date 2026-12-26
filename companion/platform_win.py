@@ -1,7 +1,6 @@
 """Read physical inputs and expose explicit, local-only clipboard delivery."""
 import ctypes as C
 from ctypes import wintypes as W
-import os
 from pathlib import Path
 
 from gamepads import Pads, NAMES
@@ -107,8 +106,8 @@ class Clipboard:
             return
         if clipboard_open(self.hwnd):
             try:
-                if self.owned == sequence():
-                    clipboard_empty()
+                if self.owned == sequence() and not clipboard_empty():
+                    return  # Keep the stamp for a bounded retry while we still own it.
                 self.owned = None
             finally:
                 clipboard_close()
@@ -134,8 +133,12 @@ def validate_bindings(config):
         chords = []
         for action in ACTIONS:
             value = config[prefix+action]
+            if not isinstance(value,str):
+                raise ValueError("Shortcut must be a string")
             if prefix == "key_":
                 chord = parse_keys(value)
+                if chord & {f"F{i}" for i in range(1,13)} and chord & MODIFIERS=={"Ctrl","Shift"}:
+                    raise ValueError("Ctrl+Shift+F1 through F12 are reserved for WoW chat")
             else:
                 chord = frozenset(value.split("+")) if value else frozenset()
                 if any(p not in NAMES and not (p.startswith("B") and p[1:].isdigit() and 1<=int(p[1:])<=128) for p in chord):
@@ -148,11 +151,28 @@ def validate_bindings(config):
 class Inputs:
     def __init__(self):
         self.pads = Pads()
+        self.owners={}
+        self.ambiguous=set()
         self.held_talk_key = None
 
     def poll(self, cfg):
         pads, lost = self.pads.poll()
         actions = {}
+        self.owners={}
+        self.lost_ids=getattr(self.pads,"lost_ids",set())
+        blocked=getattr(self,"ambiguous",set())
+        self.conflict=False
+        ids=getattr(self.pads,"ids",None)
+        if not isinstance(ids,list): ids=list(range(len(pads)))
+        talk=set(cfg["pad_ptt"].split("+"))
+        toggle=set(cfg["pad_always"].split("+"))
+        blocked.intersection_update(ids)
+        for device,buttons in zip(ids,pads):
+            if not buttons: blocked.discard(device)
+            elif talk<=buttons and toggle<=buttons:
+                self.conflict=True
+                blocked.add(device)
+        self.ambiguous=blocked
         modifiers = {m for m in MODIFIERS if key_state(KEYS[m]) & 0x8000}
         for action in ACTIONS:
             keys = parse_keys(cfg["key_"+action])
@@ -165,6 +185,8 @@ class Inputs:
                 self.held_talk_key = keys if keyboard else None
             elif action == "ptt":
                 self.held_talk_key = None
-            actions[action] = bool(keyboard or
-                                   (pad and any(pad <= p for p in pads)))
+            owner=next((device for device,buttons in zip(ids,pads)
+                        if pad and pad<=buttons and (action=="cancel" or device not in blocked)),None)
+            self.owners[action]=None if keyboard else owner
+            actions[action]=bool(keyboard or owner is not None)
         return actions, pads, lost

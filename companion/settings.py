@@ -1,10 +1,13 @@
 import json
+import logging
 import os
 from pathlib import Path
-from platform_win import ACTIONS, validate_bindings
+from platform_win import validate_bindings
 from speech import PROFILES, TRANSLATION_LANGUAGES
 
-HOME = Path(os.environ["LOCALAPPDATA"]) / "TalkingForever"
+CACHE = Path(os.environ["LOCALAPPDATA"]) / "TalkingForever"
+HOME = CACHE / "alpha"
+STARTUP_NAME = "TalkingForeverAlpha"
 DEFAULT = dict(profile="Balanced", backend="CPU", language="auto", target="off",
                device="", pause_ms=750, floor_db=-48, mode="Always",
                ui="en", debug=False, ptt_auto_send=False, continuous_auto_send=False,
@@ -18,7 +21,8 @@ def validate(cfg):
                            ("language",["auto"]+Model.available_languages()),("ui",("en","it"))):
         if cfg[field] not in allowed:
             raise ValueError(field)
-    if not 300<=int(cfg["pause_ms"])<=2400 or not -65<=int(cfg["floor_db"])<=-20:
+    if (type(cfg["pause_ms"]) is not int or type(cfg["floor_db"]) is not int
+            or not 300<=cfg["pause_ms"]<=2400 or not -65<=cfg["floor_db"]<=-20):
         raise ValueError("Audio threshold")
     for field in ("debug","ptt_auto_send","continuous_auto_send"):
         if not isinstance(cfg[field],bool):
@@ -27,6 +31,17 @@ def validate(cfg):
         raise ValueError("Microphone")
     validate_bindings(cfg)
     return cfg
+
+def configure_logging(enabled):
+    logger=logging.getLogger("TalkingForever.timings")
+    logger.propagate=False
+    logger.setLevel(logging.INFO)
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+    if enabled:
+        HOME.mkdir(exist_ok=True,parents=True)
+        logger.addHandler(logging.FileHandler(HOME/"timings.log",encoding="utf8"))
 
 def load():
     try:
@@ -53,10 +68,10 @@ def startup(enable, exe):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
         if enable:
-            winreg.SetValueEx(key,"TalkingForever",0,winreg.REG_SZ,'"'+str(exe)+'" --tray')
+            winreg.SetValueEx(key,STARTUP_NAME,0,winreg.REG_SZ,'"'+str(exe)+'" --tray')
         else:
             try:
-                winreg.DeleteValue(key,"TalkingForever")
+                winreg.DeleteValue(key,STARTUP_NAME)
             except FileNotFoundError:
                 pass
 
@@ -64,6 +79,6 @@ def starts_with_windows():
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
-            return bool(winreg.QueryValueEx(key,"TalkingForever")[0])
+            return bool(winreg.QueryValueEx(key,STARTUP_NAME)[0])
     except FileNotFoundError:
         return False

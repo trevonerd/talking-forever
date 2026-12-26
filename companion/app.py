@@ -9,7 +9,6 @@ if sys.stdout is None:
 
 import ctypes as C
 from http.client import HTTPException
-import json
 import logging
 from pathlib import Path
 import queue
@@ -21,10 +20,10 @@ import pystray
 from PIL import Image, ImageDraw, ImageTk
 from functools import lru_cache
 from desktop_ui import MIC_DOT, MIC_DOT_OUTLINE, MicIndicator, build_window
-from platform_win import ACTIONS, VOICE_ACTIONS, ACTION_NAMES, Inputs, Foreground, Clipboard, kernel
+from platform_win import ACTIONS, VOICE_ACTIONS, Inputs, Foreground, Clipboard, kernel
 import settings
-from session import Session, microphones
-from speech import Engine, PROFILES, translation_language
+from session import Session
+from speech import Engine, translation_language
 from delivery import (read_badge, decode_mic, append_text, paste_text, signature_after, missing_suffix,
                       closed_send, close_empty_pad_draft, confirm_companion, request_chat, request_binding, native_chat_key, opening_key, move_to_end, submit_draft)
 from platform_win import foreground
@@ -61,7 +60,7 @@ class App:
         self.update=None
         self.update_state=""
         self.update_timer=None
-        self.session=Session(self.cfg,Engine(model_dir or ROOT/"models",settings.HOME/"models"))
+        self.session=Session(self.cfg,Engine(model_dir or ROOT/"models",settings.CACHE/"models"))
         self.prev={}
         self.pad_previous=set()
         self.was_game=False
@@ -93,7 +92,7 @@ class App:
             pystray.MenuItem(lambda item:self.t("Open","Apri"),lambda:self.events.put("show"),default=True),
             pystray.MenuItem(lambda item:self.t("Mute and discard","Silenzia e scarta"),lambda:self.events.put("mute")),
             pystray.MenuItem(lambda item:self.t("Settings","Impostazioni"),lambda:self.events.put("settings")),
-            pystray.MenuItem(lambda item:self.t("Install update","Installa aggiornamento"),
+            pystray.MenuItem(lambda item:self.t("Open Windows setup","Apri installer Windows"),
                             lambda:self.events.put("install_update"),visible=lambda item:self.update is not None),
             pystray.MenuItem(lambda item:self.t("Exit","Esci"),lambda:self.events.put("quit")))
         self.tray=pystray.Icon("TalkingForever",mic_image(STATES["idle"][2]),"Talking Forever",menu)
@@ -157,7 +156,8 @@ class App:
     def install_update(self):
         if not self.update or self.update_state=="checking":
             return False
-        if self.session.stream or self.session.pending:
+        if (self.session.stream or self.session.pending or self.session.drafts
+                or self.awaiting or self.send_receipt or self.opening_until):
             self.flash(self.t("Finish dictating before opening setup.","Termina la dettatura prima di aprire il setup."))
             return False
         try:
@@ -202,6 +202,8 @@ class App:
         for click in clicks:
             if foreground()!=hwnd: return
             if click==1: self.toggle("manual")
+            elif click==2 and self.opening_until:
+                self.end_chat()
             elif click==3: self.cancel_phrase()
 
     def poll_gamepad(self, hwnd, signal, now):
@@ -229,6 +231,9 @@ class App:
         for action in actions:
             if foreground()!=hwnd: return
             self.gamepad_action(action)
+            if action==3:
+                # A mapped SDL button may report the same native TF C press.
+                self.pad_toggle_until=now+.18
 
     def gamepad_action(self, action):
         if action==5:
@@ -248,7 +253,11 @@ class App:
         self.continuous=self.auto_send=False
         self.opening_until=self.request_until=self.sent_until=self.send_until=0
         self.native_open_sent=False
-        self.next_attempt=0
+        self.next_attempt=self.paste_deadline=self.next_idle_check=0
+        self.chooser_deadline=0
+        self.pad_toggle_until=0
+        self.input_owner=None
+        self.review_prefix=False
         self.missing_since=None
         self.gamepad_session=None
 
@@ -294,11 +303,17 @@ class App:
         self.game_hwnd,self.active_draft=hwnd,draft
         self.continuous=kind=="always" or (kind=="manual" and self.cfg["mode"]=="Always")
         self.auto_send=self.cfg["continuous_auto_send" if self.continuous else "ptt_auto_send"]
+        # Existing typed text may be appended to, but only the player can send it.
+        self.review_prefix=bool(self.auto_send and draft and draft.used)
+        if self.review_prefix:
+            self.flash(self.t("This draft contains text. Review it and send it manually.",
+                              "Bozza già iniziata. Controllala e inviala manualmente."))
         self.source="game"
         self.session.start("always" if self.continuous else kind)
 
     def same_input(self,draft):
-        return bool(self.active_draft and draft and self.active_draft.hwnd==draft.hwnd and self.active_draft.route==draft.route)
+        return bool(self.active_draft and draft and self.active_draft.hwnd==draft.hwnd and self.active_draft.route==draft.route
+                    and self.active_draft.destination==draft.destination)
 
     def open_failed(self):
         self.stop_with_notice("Could not open the intended chat. Start dictation again.",
@@ -312,16 +327,23 @@ class App:
             self.finish_send(now)
             return
         if self.opening_until:
+            if self.chooser_deadline and now>=self.chooser_deadline:
+                self.open_failed()
+                return
             draft=read_badge(hwnd)
             if draft:
                 if (draft.flags & 16 and draft.flags & 1 and draft.used==0 and
                         (self.repeat_destination is None or draft.destination==self.repeat_destination)):
                     self.active_draft=draft
-                    self.opening_until=self.request_until=0
+                    self.opening_until=self.request_until=self.chooser_deadline=0
+                    self.next_attempt=0
+                    self.missing_since=None
                 else:
                     self.open_failed()
             elif self.choosing_destination:
-                if self.gamepad_session: self.opening_until=now+3
+                if self.chooser_deadline:
+                    # Allow the picker to hand focus to the native editor after acceptance.
+                    self.opening_until=now+(.9 if not self.gamepad_session else 3)
             elif now>=self.opening_until:
                 self.open_failed()
             elif not self.native_open_sent and read_badge(hwnd,native_chat_key):
@@ -330,6 +352,16 @@ class App:
         if self.active_draft:
             state=read_badge(hwnd)
             self.input_ready(state)
+        elif self.session.stream and now>=self.next_idle_check:
+            # Closed chat has no draft receipt. The open binding disappears on
+            # combat, loading, lost visibility and disabled integration.
+            self.next_idle_check=now+.15
+            if read_badge(hwnd,opening_key):
+                self.missing_since=None
+            elif self.missing_since is None:
+                self.missing_since=now
+            elif now-self.missing_since>=.8:
+                self.open_failed()
 
     def input_ready(self,draft):
         if self.same_input(draft):
@@ -338,7 +370,7 @@ class App:
             self.stop_with_notice("The draft lost focus. Review it before dictating again.",
                                   "La bozza ha perso il focus. Controllala prima di dettare di nuovo.")
             return False
-        if draft is None and self.active_draft and not self.auto_send:
+        if draft is None and self.active_draft and (not self.auto_send or self.review_prefix):
             origin=self.active_draft
             sent=read_badge(origin.hwnd,closed_send) if self.continuous else None
             confirmed=sent and sent[:2]==(origin.route,origin.destination)
@@ -357,6 +389,8 @@ class App:
                     pad_closed=close_empty_pad_draft(origin,sent=True)
             if confirmed or pad_closed:
                 self.repeat_destination=origin.destination
+                self.review_prefix=False
+                self.paste_deadline=self.next_attempt=0
                 self.active_draft=None
                 self.missing_since=None
                 if not self.continuous: self.end_chat()
@@ -470,9 +504,19 @@ class App:
                         except OSError: pass
             game=self.fg.check()
             states,pads,lost=self.inputs.poll(self.cfg)
+            if isinstance(self.inputs,Inputs):
+                if lost and self.learn:
+                    self.learn=None
+                    self.flash(self.t("Controller disconnected.","Controller disconnesso."))
+                if not self.dialog:
+                    lost=self.input_owner in self.inputs.lost_ids
+                if self.inputs.conflict and self.input_owner is not None:
+                    lost=True
             if (self.was_game and not game and self.source!="desktop") or lost:
                 self.suspend_capture()
             if self.source=="desktop" and self.session.stream and self.fg.pid!=os.getpid():
+                self.suspend_capture()
+            if game and self.source=="game" and self.game_hwnd and foreground()!=self.game_hwnd:
                 self.suspend_capture()
             self.was_game=game
             self.poll_mic(game and not self.dialog and not lost)
@@ -493,9 +537,16 @@ class App:
                 if "cancel" in edges:
                     self.cancel_phrase()
                 elif "always" in edges:
-                    self.toggle("always")
+                    if time.monotonic()>=self.pad_toggle_until:
+                        starting=not self.session.stream
+                        self.toggle("always")
+                        if starting and self.session.stream:
+                            self.input_owner=self.inputs.owners["always"]
                 elif "ptt" in edges and not self.hold_block:
+                    starting=not self.session.stream
                     self.toggle("hold")
+                    if starting and self.session.stream:
+                        self.input_owner=self.inputs.owners["ptt"]
                 elif (self.session.trigger=="hold" and self.gamepad_session!="hold"
                       and not states["ptt"] and self.session.release_at is None):
                     self.session.release()
@@ -523,11 +574,15 @@ class App:
                      and state.used==0 and state.fingerprint==0 and state.flags & 1
                      and state.revision!=receipt.revision)
             closed_pad=(state is None and self.gamepad_session and close_empty_pad_draft(receipt,sent=True))
-            if closed_pad or cleared or state is None and read_badge(receipt.hwnd,opening_key):
+            confirmed=False
+            if state is None and not closed_pad:
+                sent=read_badge(receipt.hwnd,closed_send)
+                confirmed=sent==(receipt.route,receipt.destination,receipt.used,receipt.fingerprint)
+            if closed_pad or cleared or confirmed:
                 if cleared and self.gamepad_session and close_empty_pad_draft(state):
                     state=None
                 self.active_draft,self.send_receipt=state,None
-                self.sent_until=0
+                self.sent_until=self.next_attempt=0
                 self.repeat_destination=receipt.destination
                 if not self.continuous: self.end_chat()
                 return
@@ -559,7 +614,8 @@ class App:
             self.session.drafts.popleft()
             self.active_draft=state
             self.awaiting=None
-            if self.auto_send:
+            self.paste_deadline=self.next_attempt=0
+            if self.auto_send and not self.review_prefix:
                 self.send_receipt=state
                 self.send_until=now+2
             elif not self.continuous:
@@ -592,33 +648,36 @@ class App:
         drafts=self.session.drafts
         if not game or not self.game_hwnd or not drafts or self.opening_until or self.send_receipt: return
         if not self.continuous and (self.session.stream or self.session.pending): return
+        now=time.monotonic()
+        if self.paste_deadline and now>=self.paste_deadline:
+            self.stop_with_notice("Paste timed out. Check the draft before trying again.",
+                                  "Tempo scaduto. Controlla la bozza prima di riprovare.")
+            return
         if self.awaiting:
             self.check_receipt()
             return
-        now=time.monotonic()
         if now<self.next_attempt: return
         self.next_attempt=now+.12
         if not self.continuous and len(drafts)>1:
             text=" ".join(drafts)
             drafts.clear()
             drafts.append(text)
-        text=drafts[0]
+        # Count exactly the bytes we will paste, including fullwidth slashes.
+        text=drafts[0].replace("/","／")
         if len(text.encode("utf8"))>255:
             self.stop_with_notice("Phrase too long for one WoW message. Try a shorter phrase.",
                                   "Frase troppo lunga per un messaggio di WoW. Prova una frase più corta.")
             return
-        if not self.active_draft and self.continuous:
-            focused=read_badge(self.game_hwnd)
-            if focused and focused.flags!=8:
-                if self.repeat_destination is not None and focused.destination!=self.repeat_destination:
-                    self.open_failed()
-                    return
-                self.active_draft=focused
         if not self.active_draft:
+            # Never adopt a chat that appeared after recording began. Only a
+            # confirmed open request may introduce a new route.
+            if read_badge(self.game_hwnd):
+                self.open_failed()
+                return
             repeat=self.repeat_destination is not None
             if request_chat(self.game_hwnd,repeat=repeat):
                 self.native_open_sent=False
-                self.opening_until=now+30
+                self.opening_until=self.chooser_deadline=now+30
             elif not self.request_until:
                 self.request_until=now+3
             elif now>=self.request_until:
@@ -634,6 +693,7 @@ class App:
             self.stop_with_notice("There is no room for this phrase. Review the open draft.",
                                   "Non c’è spazio per questa frase. Controlla la bozza aperta.")
             return
+        if not self.paste_deadline: self.paste_deadline=now+8
         value=append_text(state,state,text,continued=unchanged)
         if not value:
             move_to_end(state)
@@ -652,7 +712,8 @@ class App:
             self.awaiting=(state,state.used+len(value.encode("utf8")),signature,now+2)
 
     def navigate(self,pads):
-        pressed=set().union(*pads)
+        # Do not combine navigation from different physical controllers.
+        pressed=next((buttons for buttons in pads if buttons),set())
         just=pressed-self.pad_previous
         self.pad_previous=pressed
         if self.fg.pid!=os.getpid() or self.learn or not just:
@@ -690,7 +751,10 @@ class App:
     def close(self):
         self.exiting=True
         self.session.close()
-        self.clip.clear()
+        for attempt in range(4):
+            self.clip.clear()
+            if self.clip.owned is None: break
+            time.sleep(.025)
         self.tray.stop()
         self.root.destroy()
 
@@ -709,9 +773,7 @@ def main():
         from options import ControlSetup
         root.deiconify()
         app.dialog=ControlSetup(app)
-    if app.cfg["debug"]:
-        settings.HOME.mkdir(exist_ok=True,parents=True)
-        logging.basicConfig(filename=settings.HOME/"timings.log",level=logging.INFO)
+    settings.configure_logging(app.cfg["debug"])
     root.after(0,app.check_updates)
     root.mainloop()
 

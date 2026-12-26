@@ -83,7 +83,8 @@ def translation_model(language, target):
         raise ValueError(f"Translation from {language.upper()} is unavailable. Choose transcription or English.")
     return "m2m100"
 
-def acquire(name, size, sha, url, shipped, cache, progress):
+def acquire(name, size, sha, url, shipped, cache, progress, stopping=None):
+    if stopping and stopping.is_set(): raise InterruptedError("Closing")
     for path in (shipped / name, cache / name):
         if path.is_file() and path.stat().st_size == size:
             with path.open("rb") as stream:
@@ -97,6 +98,7 @@ def acquire(name, size, sha, url, shipped, cache, progress):
     try:
         with urllib.request.urlopen(url, timeout=30) as source, part.open("wb") as out:
             while chunk := source.read(512 * 1024):
+                if stopping and stopping.is_set(): raise InterruptedError("Closing")
                 done += len(chunk)
                 if done > size:
                     raise ValueError("Model size")
@@ -155,8 +157,12 @@ class Segmenter:
 
 class Engine:
     def __init__(self, shipped, cache):
+        self.stopping=threading.Event()
         self.shipped, self.cache = Path(shipped), Path(cache)
         self.model = self.key = self.mt = self.mt_pair = None
+
+    def shutdown(self):
+        self.stopping.set()
 
     def prepare(self, cfg, progress):
         from pywhispercpp.model import Model
@@ -170,7 +176,7 @@ class Engine:
             short, size, sha = PROFILES[key[0]]
             name = f"ggml-{short}.bin"
             url = f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{REV}/{name}"
-            path = acquire(name, size, sha, url, self.shipped, self.cache, progress)
+            path = acquire(name, size, sha, url, self.shipped, self.cache, progress, self.stopping)
             gpu = cfg["backend"] == "Auto" and VULKAN is not None
             def load(use_gpu):
                 return Model(str(path), n_threads=min(4, max(1, (os.cpu_count() or 2)//2)),
@@ -195,7 +201,7 @@ class Engine:
             paths=[]
             for filename,(size,sha) in spec["files"].items():
                 url=f"https://huggingface.co/{spec['repo']}/resolve/{spec['rev']}/{filename}"
-                paths.append(acquire(folder+"/"+filename,size,sha,url,self.shipped,self.cache,progress))
+                paths.append(acquire(folder+"/"+filename,size,sha,url,self.shipped,self.cache,progress,self.stopping))
             directory = paths[0].parent
             if any(path.parent != directory for path in paths):
                 # A repaired model may span the shipped folder and the writable cache.

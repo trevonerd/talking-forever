@@ -97,6 +97,12 @@ local function setDestination(box,dest)
     box:UpdateHeader()
 end
 
+local function markIfMatched(box,dest)
+    if not TF.markOpened or not box:HasFocus() or TF.activeChatBox()~=box then return end
+    local actual=context(box)
+    if actual and actual.kind==dest.kind and actual.target==dest.target then TF.markOpened() end
+end
+
 local function prepare(dest)
     if not TF.db.enabled then return end
     if InCombatLockdown() then
@@ -105,7 +111,7 @@ local function prepare(dest)
     end
     local active = TF.activeChatBox()
     if active and active:HasFocus() then
-        if not context(active) or not readable(active:GetText()) or active:GetText():match("^%s*/") then
+        if not context(active) or active:IsPassword() or active:IsSecureText() or active:IsInIMECompositionMode() or not readable(active:GetText()) or active:GetText():match("^%s*/") then
             TF.notice("Choose a normal chat draft before pasting.", "Prima di incollare scegli una normale chat.")
             return
         end
@@ -126,7 +132,7 @@ local function prepare(dest)
             return
         end
         window:Pop(true,true)
-        if box:HasFocus() and TF.markOpened then TF.markOpened() end
+        markIfMatched(box,dest)
         return
     end
     local box = ChatFrameUtil.ChooseBoxForSend(DEFAULT_CHAT_FRAME)
@@ -143,18 +149,17 @@ local function prepare(dest)
     ChatFrameUtil.ActivateChat(box)
     if not box:HasFocus() then return end
     setDestination(box,dest)
-    if TF.markOpened then TF.markOpened() end
+    markIfMatched(box,dest)
 end
 function TF.finishPadChat(box,dest)
-    if not box:HasFocus() or box~=TF.activeChatBox() or not readable(box:GetText())
+    if InCombatLockdown() or not TF.db.enabled or not box:HasFocus() or box~=TF.activeChatBox() or not readable(box:GetText())
         or box:GetText()~="" or not TF.available(dest) then return end
     setDestination(box,dest)
-    local actual=context(box)
-    if actual and actual.kind==dest.kind and actual.target==dest.target then TF.markOpened() end
+    markIfMatched(box,dest)
 end
 TF.prepare = prepare
 function TF.defaultDestination()
-    if TF.padMode() then return TF.db.padDestination end
+    if TF.padMode() then return TF.padDestination or {kind="ASK"} end
     return {kind=TF.db.destination}
 end
 function TalkingForever_OpenDraft()

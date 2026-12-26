@@ -110,6 +110,218 @@ class DraftTests(unittest.TestCase):
         app.watch_chat(True)
         app.fill_draft(True)
 
+    def test_auto_send_preserves_existing_text_for_manual_review(self):
+        for kind in ("hold","always"):
+            typed=replace(ORIGIN,used=4,room=251,flags=7,destination=41,fingerprint=100)
+            app=self.app()
+            app.cfg.update(ptt_auto_send=True,continuous_auto_send=True)
+            after=replace(typed,revision=3,used=7,room=248,flags=6,
+                          fingerprint=d.signature_after(typed," hi"))
+            with patch("app.foreground",return_value=123),patch("app.read_badge",return_value=typed) as read, \
+                 patch("app.paste_text",return_value=True) as paste,patch("app.submit_draft") as submit:
+                app.toggle(kind)
+                app.session.drafts.append("hi")
+                app.fill_draft(True)
+                paste.assert_called_once_with(typed," hi",app.clip)
+                read.return_value=after
+                self.tick(app)
+                self.tick(app)
+                self.assertIsNone(app.send_receipt)
+                submit.assert_not_called()
+                self.assertTrue(app.review_prefix)
+                if kind=="always":
+                    read.side_effect=lambda h,decoder=d.decode: (after.route,41,7,after.fingerprint) if decoder is d.closed_send else None
+                    app.watch_chat(True)
+                    self.assertEqual(app.repeat_destination,41)
+                    self.assertFalse(app.review_prefix)
+                    self.assertTrue(app.auto_send)
+
+    def test_late_chat_never_inherits_a_pending_phrase(self):
+        for auto in (False,True):
+            app=self.app(["not for this whisper"])
+            app.auto_send=auto
+            with patch("app.read_badge",return_value=replace(ORIGIN,destination=3,fingerprint=0)), \
+                 patch("app.request_chat") as request,patch("app.paste_text") as paste,patch("app.submit_draft") as submit:
+                app.fill_draft(True)
+                request.assert_not_called()
+                paste.assert_not_called()
+                submit.assert_not_called()
+                app.session.cancel.assert_called_once()
+
+    def test_open_receipt_releases_translated_text_without_retry_delay(self):
+        from speech import Engine
+        from types import SimpleNamespace
+        engine=Engine(Path("."),Path("."))
+        engine.model=Mock()
+        engine.model.transcribe.return_value=[SimpleNamespace(text="Sono pronto",probability=.98)]
+        engine.mt_pair="it-en"
+        engine.translate=Mock(return_value="I'm ready")
+        phrase=engine.recognize(bytes(32000),dict(language="it",target="en"),lambda:False)
+        engine.translate.assert_called_once_with("Sono pronto","it","en")
+        app=self.app([phrase])
+        app.auto_send=True
+        draft=replace(ORIGIN,flags=17,destination=42,fingerprint=0)
+        after=replace(draft,revision=3,flags=22,used=9,room=246,fingerprint=d.signature_after(draft,phrase))
+        with patch("app.time.monotonic",return_value=100) as clock,patch("app.read_badge") as read, \
+             patch("app.request_chat",return_value=True),patch("app.paste_text",return_value=True) as paste, \
+             patch("app.submit_draft",return_value=True) as submit:
+            read.return_value=None
+            app.fill_draft(True)
+            clock.return_value=100.03
+            read.return_value=draft
+            app.watch_chat(True)
+            app.fill_draft(True)
+            paste.assert_called_once_with(draft,"I'm ready",app.clip)
+            read.return_value=after
+            app.fill_draft(True)
+            app.watch_chat(True)
+            app.watch_chat(True)
+            submit.assert_called_once_with(after)
+
+    def test_bounded_retries_and_utf8_room(self):
+        for room,phrase in ((255,"hello"),(3,"a/b")):
+            draft=replace(ORIGIN,destination=8,fingerprint=0,room=room)
+            app=self.app([phrase],draft)
+            with patch("app.read_badge",return_value=draft),patch("app.paste_text",return_value=None) as paste, \
+                 patch("app.move_to_end") as end,patch("app.time.monotonic",return_value=1) as clock:
+                app.fill_draft(True)
+                clock.return_value=10
+                app.fill_draft(True)
+                self.assertEqual(paste.call_count,int(room==255))
+                end.assert_not_called()
+                app.session.cancel.assert_called_once()
+
+    def test_idle_capture_loses_open_binding(self):
+        app=self.app()
+        app.session.stream=True
+        with patch("app.read_badge",return_value=None),patch("app.time.monotonic",return_value=2) as clock:
+            app.watch_chat(True)
+            app.session.cancel.assert_not_called()
+            clock.return_value=3
+            app.watch_chat(True)
+            app.session.cancel.assert_called_once()
+
+    def test_picker_does_not_extend_hard_deadline(self):
+        app=self.app(["hello"])
+        app.choosing_destination=True
+        with patch("app.time.monotonic",return_value=5) as clock,patch("app.read_badge",return_value=None), \
+             patch("app.request_chat",return_value=True):
+            app.fill_draft(True)
+            app.gamepad_session="always"
+            app.watch_chat(True)
+            clock.return_value=36
+            app.watch_chat(True)
+            app.session.cancel.assert_called_once()
+
+    def test_f7_during_last_pause_frame_keeps_next_voice(self):
+        from speech import Segmenter
+        s=Session.__new__(Session)
+        s.audio=queue.Queue()
+        s.stream=True
+        s.trigger="always"
+        s.seg=Segmenter()
+        s.discard_quiet=s.release_at=None
+        s.seg.has_voice=lambda frame:frame==b"voice"
+        s.submit=Mock()
+        for frame in [b"voice"]*7+[b"quiet"]*(s.seg.pause-1): s.audio.put(frame)
+        s.drain()
+        s.audio.put(b"quiet")
+        s.audio.put(b"voice")
+        self.assertTrue(s.discard_phrase())
+        s.submit.assert_not_called()
+        s.drain()
+        self.assertEqual(s.seg.voiced,1)
+
+    def test_native_and_sdl_toggle_same_tick(self):
+        app=self.app()
+        app.exiting=True
+        app.fg=Mock()
+        app.fg.check.return_value=True
+        app.was_game=True
+        app.events=queue.SimpleQueue()
+        app.inputs=Mock()
+        app.prev={}
+        app.inputs.poll.return_value=({"always":True,"ptt":False,"cancel":False},[{"A"}],False)
+        app.learn=app.dialog=None
+        app.navigate=app.render=Mock()
+        app.session.start.side_effect=lambda mode:setattr(app.session,"stream",True)
+        app.session.error=app.session.notice=""
+        app.gamepad_cursor=(123,1,d.GamepadSignal(0,0,2),1.)
+        signal=d.MicSignal(1,1,0,False,gamepad=d.GamepadSignal(1,3,3))
+        def read(hwnd,decoder=d.decode):
+            if decoder is d.decode_mic: return signal
+            if decoder is d.opening_key: return 12
+        with patch("app.foreground",return_value=123),patch("app.time.monotonic",return_value=1.1), \
+             patch("app.read_badge",side_effect=read):
+            app.tick()
+            self.assertFalse(app.session.error)
+            app.session.start.assert_called_once_with("always")
+            app.session.release.assert_not_called()
+            self.assertEqual(app.gamepad_session,"always")
+
+    def test_lua_locator_and_bounded_reads_after_drag_resize_and_corruption(self):
+        from lupa.lua51 import LuaRuntime
+        runtime=LuaRuntime()
+        runtime.execute("""
+            ns={companionReady=true,activeChatBox=function() return true end,
+                fakeStatus=function() return 7,1,0,255,1,42,0 end}
+            function GetTime() return 1 end
+            function InCombatLockdown() return false end
+            width,height,scale=3840,2160,.5
+            x,y=3180,1970
+            function GetPhysicalScreenSize() return width,height end
+            UIParent={GetWidth=function() return width*scale end,GetLeft=function() return 0 end,
+                      GetTop=function() return height*scale end}
+            cells={} marker={}
+            function CreateFrame(_,_,parent)
+                local f=setmetatable({},{__index=function() return function() end end})
+                if not badge then badge=f end
+                function f:GetLeft() return x*scale end
+                function f:GetTop() return (height-y)*scale end
+                function f:CreateTexture()
+                    local t=setmetatable({},{__index=function() return function() end end})
+                    function t:SetColorTexture(r,g,b) self.red,self.green,self.blue=r,g,b end
+                    function t:SetSize(w,h) self.width,self.height=w/scale,h/scale end
+                    function t:SetPoint(_,_,_,dx,dy) self.x,self.y=dx/scale,-dy/scale end
+                    if f==badge then table.insert(cells,t) else table.insert(marker,t) end
+                    return t
+                end
+                function f:SetScript(k,fn) if k=="OnUpdate" then update=fn end end
+                return f
+            end
+        """)
+        src=Path(__file__).resolve().parents[1]/"TalkingForever"/"VoiceDraft.lua"
+        runtime.eval("assert(loadstring(...))",src.read_text("utf8"))("TalkingForever",runtime.globals().ns)
+        runtime.execute("ns.draftStatus=ns.fakeStatus; ns.initVoiceDraft()")
+        for width,height,x,y,scale in [(3840,2160,3180,1970,.5),(3840,2160,100,50,.5),
+                                       (1920,1080,1878,1038,1),(1920,1080,0,0,1)]:
+            runtime.execute(f"width,height,x,y,scale={width},{height},{x},{y},{scale}; update(nil,.13)")
+            marker=bytearray(24*6*4)
+            tiles=runtime.globals().marker
+            self.assertEqual(len(tiles),16)
+            for i in range(1,17):
+                tile=tiles[i]
+                color=bytes(round(c*255) for c in (tile.blue,tile.green,tile.red,1))
+                for row in range(int(tile.y),int(tile.y)+3):
+                    pos=4*(row*24+int(tile.x))
+                    marker[pos:pos+12]=color*3
+            badge=grille_pixels(runtime.globals().cells)
+            calls=[]
+            def capture(left,top,w,h):
+                calls.append((left,top,w,h))
+                self.assertTrue(0<=left<=width-w and 0<=top<=height-h and w<=48 and h<=48)
+                if (left,top,w,h)==(12,12,24,6): return marker
+                pixels=bytearray(w*h*4)
+                for r in range(42):
+                    start=4*((y-top+r)*w+x-left)
+                    pixels[start:start+168]=badge[r*168:(r+1)*168]
+                return pixels
+            self.assertEqual(d._locate_badge(capture,width,height),(x,y))
+            self.assertEqual(len(calls),2)
+            marker[0:24*4*3]=bytes(24*4*3)
+            self.assertIsNone(d._locate_badge(capture,width,height))
+            self.assertEqual(len(calls),3)
+
     def test_worker_processes_overlapping_phrases_in_order(self):
         started=threading.Event()
         release=threading.Event()
@@ -733,6 +945,9 @@ class DraftTests(unittest.TestCase):
                 pasted=[]
                 now=[10.]
                 def read(hwnd,decoder=d.decode):
+                    if decoder is d.closed_send and sent:
+                        last=sent[-1]
+                        return last.route,last.destination,last.used,last.fingerprint
                     return live if decoder is d.decode else (12 if live is None else None)
                 def request(hwnd,repeat=False):
                     opens.append(repeat)

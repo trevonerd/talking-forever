@@ -15,8 +15,11 @@ from speech import Segmenter, literal
 
 def microphones():
     apis = sd.query_hostapis()
-    return {f"{d['name']} ({apis[d['hostapi']]['name']})": i for i,d in enumerate(sd.query_devices())
-            if d["max_input_channels"] > 0}
+    from collections import Counter
+    labels={i:f"{d['name']} ({apis[d['hostapi']]['name']})" for i,d in enumerate(sd.query_devices())
+            if d["max_input_channels"]>0}
+    counts=Counter(labels.values())
+    return {name if counts[name]==1 else f"{name} [#{i}]":i for i,name in labels.items()}
 
 class Session:
     """All session state belongs to the UI thread. Workers return tagged results."""
@@ -91,7 +94,7 @@ class Session:
             self.stop(False)
             self.error = str(exc)
 
-    def drain(self):
+    def drain(self, *, cancel_current=False):
         if self.audio is None:
             return
         while True:
@@ -108,6 +111,10 @@ class Session:
             if self.trigger=="test" and (self.seg.voiced or pcm):
                 self.test_heard=True
             if pcm:
+                if cancel_current:
+                    # A queued silence frame can close the phrase during F7.
+                    # Drop just that segment, leaving older jobs and later frames intact.
+                    return True
                 self.submit(pcm)
 
     def release(self):
@@ -142,7 +149,7 @@ class Session:
     def discard_phrase(self):
         if not self.stream: return False
         if self.trigger=="always" and self.release_at is None:
-            self.drain()
+            if self.drain(cancel_current=True): return True
             if self.discard_quiet is not None or not self.seg.frames: return False
             self.seg.reset()
             self.discard_quiet=0
@@ -183,7 +190,7 @@ class Session:
                 options = {"preview":preview} if testing else {}
                 txt = "" if cancelled() else self.engine.recognize(pcm,cfg,cancelled,**options)
                 if cfg["debug"]:
-                    logging.info("Inference %.3f seconds", self.clock()-start)
+                    logging.getLogger("TalkingForever.timings").info("Inference %.3f seconds", self.clock()-start)
                 self.events.put(("test_result" if testing else "result",epoch,(job,txt)))
             except Exception as exc:
                 self.events.put(("error",epoch,(job,str(exc))))
@@ -258,4 +265,5 @@ class Session:
 
     def close(self):
         self.cancel()
+        if hasattr(self.engine,"shutdown"): self.engine.shutdown()
         self.pool.shutdown(wait=False,cancel_futures=True)

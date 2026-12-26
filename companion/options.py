@@ -1,4 +1,5 @@
 import sys
+import os
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -45,8 +46,8 @@ class Options:
         self.select(general,"target","Translate to","Traduci in",{
             "off":self.t("Off · transcription only","Disattivata · solo dettatura"), **names_by_language(TRANSLATION_LANGUAGES)})
         ttk.Label(general,style="Hint.TLabel",wraplength=460,text=self.t(
-            "Models download once and run on your PC. Italian ↔ English uses 238 MB per direction. Many other pairs share a 1.26 GB model.",
-            "Scarichi i modelli una volta e poi li usi sul PC. Italiano ↔ inglese richiede 238 MB per direzione. Molte altre coppie usano un modello comune da 1,26 GB."
+            "Choose Italian or English explicitly for the 238 MB translation models. Other pairs may use 1.26 GB. Precision uses Quality (190 MB) for direct speech-to-English translation.",
+            "Seleziona italiano o inglese per i modelli di traduzione da 238 MB. Altre coppie richiedono fino a 1,26 GB. Per la traduzione vocale diretta in inglese Precision usa Qualità (190 MB)."
         )).grid(row=self.row,column=0,columnspan=2,sticky="w",pady=(2,4))
         self.row+=1
         self.select(general,"profile","Recognition model","Modello vocale",{
@@ -108,7 +109,7 @@ class Options:
         self.update_check=ttk.Button(update_actions,text=self.t("Check for updates","Controlla aggiornamenti"),
                                     command=app.check_updates)
         self.update_check.pack(side="left")
-        self.update_install=ttk.Button(update_actions,text=self.t("Install update","Installa aggiornamento"),
+        self.update_install=ttk.Button(update_actions,text=self.t("Open Windows setup","Apri installer Windows"),
                                       command=app.install_update)
         self.render_updates()
         actions=ttk.Frame(self.win,padding=(12,0,12,12))
@@ -131,6 +132,8 @@ class Options:
         self.row+=1
 
     def select(self,parent,key,en,it,mapping):
+        if key in ("pause_ms","floor_db"):
+            mapping.setdefault(self.cfg[key],str(self.cfg[key])+(" ms" if key=="pause_ms" else " dBFS"))
         self.mappings[key]=mapping
         var=tk.StringVar(value=mapping.get(self.cfg[key],str(self.cfg[key])))
         self.values[key]=var
@@ -147,7 +150,6 @@ class Options:
         return toggle
 
     def learn_key(self,action):
-        import os
         captured=None
         self.pad_hint.configure(text=self.t("Press the shortcut, then release it.","Premi la combinazione, poi rilascia i tasti."))
         def capture(_pads):
@@ -169,12 +171,26 @@ class Options:
 
     def learn_pad(self,action):
         best=set()
+        armed=False
+        owner=None
         self.pad_hint.configure(text=self.t("Hold your buttons and release…","Tieni premuti i pulsanti, poi rilasciali…"))
         def capture(pads):
-            nonlocal best
-            current=max(pads,key=len,default=set())
-            if len(current)>len(best): best=set(current)
-            if best and not current:
+            nonlocal best,armed,owner
+            if self.app.fg.pid!=os.getpid() or not self.win.focus_displayof():
+                best,armed,owner=set(),False,None
+                return
+            active=[(i,p) for i,p in zip(self.app.inputs.pads.ids,pads) if p]
+            if not active and not best:
+                armed=True
+                return
+            if not armed: return
+            if len(active)>1 or (active and owner is not None and owner!=active[0][0]):
+                best,armed,owner=set(),False,None
+                return
+            if active:
+                owner,current=active[0]
+                if len(current)>len(best): best=set(current)
+            elif best:
                 self.padvars[action].set("+".join(sorted(best)))
                 self.pad_hint.configure(text=self.t("Captured","Combinazione acquisita"))
                 self.app.learn=None
@@ -195,16 +211,22 @@ class Options:
                 cfg["pad_"+action]=self.padvars[action].get().replace("—","")
             translation_model(cfg["language"],cfg["target"])
             settings.save(cfg)
-            if getattr(sys,"frozen",False) and self.at_start.get()!=settings.starts_with_windows():
-                settings.startup(self.at_start.get(),sys.executable)
         except (ValueError,TypeError,OSError,StopIteration) as err:
             messagebox.showerror("Talking Forever",self.t("Check the settings and overlapping shortcuts.","Controlla le impostazioni e i comandi sovrapposti.")+"\n"+str(err),parent=self.win)
             return
         previous=self.app.cfg
         self.app.cfg=cfg
         self.app.session.cfg=cfg
-        if cfg["ui"]==previous["ui"] or any(cfg[k]!=previous[k] for k in cfg if k!="ui"):
+        if self.app.session.error or any(cfg[k]!=previous[k] for k in ("language","target","backend","profile")):
             self.app.session.prepare()
+        try:
+            if cfg["debug"]!=previous["debug"]:
+                settings.configure_logging(cfg["debug"])
+            if getattr(sys,"frozen",False) and self.at_start.get()!=settings.starts_with_windows():
+                settings.startup(self.at_start.get(),sys.executable)
+        except OSError as err:
+            messagebox.showwarning("Talking Forever",self.t("Settings saved. Check logging and Windows startup.",
+                "Impostazioni salvate. Verifica registro e avvio di Windows.")+"\n"+str(err),parent=self.win)
         self.close()
         if cfg["ui"]!=previous["ui"]:
             self.app.refresh_language()
@@ -226,10 +248,10 @@ class ControlSetup:
         frame = ttk.Frame(self.win, padding=18)
         frame.pack(fill="both", expand=True)
         self.cfg = app.cfg.copy()
-        ttk.Label(frame, text=self.t("How do you want to talk?", "Come vuoi parlare?")).pack(anchor="w")
+        ttk.Label(frame, text=self.t("Choose a shortcut and the in-game microphone mode", "Scegli una scorciatoia e la modalità del microfono in gioco")).pack(anchor="w")
         self.mode = ttk.Combobox(frame, state="readonly", values=[
             self.t(*ACTION_NAMES["ptt"]), self.t(*ACTION_NAMES["always"])])
-        self.mode.current(0)
+        self.mode.current(0 if self.cfg["mode"]=="PTT" else 1)
         self.mode.pack(fill="x", pady=(3, 10))
         self.buttons = {}
         self.chosen = {}
@@ -262,7 +284,6 @@ class ControlSetup:
                                         "Seleziona un comando, poi premi un tasto o un pulsante del controller. Scegli un tasto Annulla raggiungibile mentre parli."))
 
     def learn(self, role):
-        import os
         from platform_win import validate_bindings
         self.hint.configure(text=self.t("Press one key or controller button.", "Premi un tasto o un pulsante del controller."))
         armed = False

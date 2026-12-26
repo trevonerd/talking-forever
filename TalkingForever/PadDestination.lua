@@ -12,7 +12,7 @@ local function accept(save)
     local dest=routes[index]
     TF.padPicker:Hide()
     if TF.available(dest) then
-        if save then TF.db.padDestination={kind=dest.kind,target=dest.target} end
+        if save then TF.padDestination={kind=dest.kind,target=dest.target} end
         TF.prepare(dest)
     end
 end
@@ -54,6 +54,10 @@ function TF.choosePadDestination()
         local hint=frame:CreateFontString(nil,"ARTWORK","GameFontHighlight")
         hint:SetPoint("BOTTOM",0,18)
         hint:SetText(TF.t("D-pad: select     A: use once     X: save     B: cancel","Frecce: scegli     A: usa     X: salva     B: annulla"))
+        local function cancel()
+            frame:Hide()
+            if TF.micAction then TF.micAction(2) end
+        end
         frame:EnableGamePadButton(true)
         frame:SetPropagateKeyboardInput(false)
         frame:SetScript("OnGamePadButtonDown",function(_,key)
@@ -61,10 +65,10 @@ function TF.choosePadDestination()
             elseif key=="PADDLEFT" or key=="PADDUP" then selectRoute(-1)
             elseif key=="PAD1" then accept()
             elseif key=="PAD3" then accept(true)
-            elseif key=="PAD2" then frame:Hide() end
+            elseif key=="PAD2" then cancel() end
         end)
         frame:SetScript("OnKeyDown",function(_,key)
-            if key=="ESCAPE" then frame:Hide()
+            if key=="ESCAPE" then cancel()
             elseif key=="LEFT" or key=="UP" then selectRoute(-1)
             elseif key=="RIGHT" or key=="DOWN" then selectRoute(1)
             elseif key=="ENTER" then accept() end
