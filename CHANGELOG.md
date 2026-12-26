@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10
+
+- Windows Setup now checks whether your account can write to the selected folder. If Windows denies access (error 5), you can choose another folder on the same drive before installation starts.
+- The addon version matches the Windows companion. In-game behavior is unchanged.
+
 ## 1.0.9
 
 - The floating microphone stays behind the shop, character menus, and other WoW windows. Opening the world map leaves the microphone visible wherever the map does not cover it.

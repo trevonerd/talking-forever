@@ -43,6 +43,7 @@ en.FinishedLabel=Open Talking Forever to test your microphone. Install the WoW a
 it.FinishedLabel=Apri Talking Forever per provare il microfono. Installa separatamente l'addon di WoW.
 
 [CustomMessages]
+DestinationDenied=Windows denied access to "%1" (error 5).%n%nChoose a folder where your account can create files and folders. You can use the same drive outside Program Files.
 en.DownloadBase=Download the Balanced speech model (60 MB, requires internet)
 it.DownloadBase=Scarica il modello vocale Balanced (60 MB, richiede Internet)
 en.CompanionOpen=Talking Forever is still running. When you're ready to switch, select Exit from its notification icon, then open the installed copy from Start.
@@ -70,6 +71,70 @@ Filename: "{app}\TalkingForever.exe"; WorkingDir: "{app}"; Description: "{cm:Lau
 const
   StartupKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   StartupName = 'TalkingForever';
+  FileAddFile = 2;
+  FileAddSubdirectory = 4;
+  ShareReadWriteDelete = 7;
+  OpenExisting = 3;
+  FileFlagBackupSemantics = $02000000;
+  AccessDenied = 5;
+
+function OpenSetupDirectory(Path: String; Access, Share: DWORD;
+  Security: NativeInt; Disposition, Flags: DWORD; Template: NativeInt): NativeInt;
+  external 'CreateFileW@kernel32.dll stdcall setuponly';
+
+function CloseSetupDirectory(Value: NativeInt): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall setuponly';
+
+function DestinationError: String;
+var
+  Dir, Parent: String;
+  Access: DWORD;
+  H: NativeInt;
+begin
+  Result := '';
+  Dir := RemoveBackslashUnlessRoot(WizardDirValue);
+  Access := FileAddFile;
+  { Check the first directory Setup must write to without creating anything. }
+  while not DirExists(Dir) do begin
+    if FileExists(Dir) then
+      Exit;
+    Parent := ExtractFileDir(Dir);
+    if (Parent = '') or (Parent = Dir) then
+      Exit;
+    Dir := Parent;
+    Access := FileAddSubdirectory;
+  end;
+
+  H := OpenSetupDirectory(Dir, Access, ShareReadWriteDelete, 0,
+    OpenExisting, FileFlagBackupSemantics, 0);
+  if H <> -1 then
+    CloseSetupDirectory(H)
+  else if DLLGetLastError = AccessDenied then begin
+    Log('Destination access denied (5): ' + Dir);
+    Result := FmtMessage(CustomMessage('DestinationDenied'), [Dir]);
+  end;
+  { Leave other errors, such as a missing drive, to Setup. }
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Problem: String;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not WizardSilent then begin
+    Problem := DestinationError;
+    if Problem <> '' then begin
+      MsgBox(Problem, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  { Also cover silent installs and upgrades that skip the directory page. }
+  Result := DestinationError;
+end;
 
 function HasBaseModel(FileName: String): Boolean;
 begin
