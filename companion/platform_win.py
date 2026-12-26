@@ -161,7 +161,7 @@ class Inputs:
         self.owners={}
         self.lost_ids=getattr(self.pads,"lost_ids",set())
         blocked=getattr(self,"ambiguous",set())
-        self.conflict=False
+        self.conflicts=set()
         ids=getattr(self.pads,"ids",None)
         if not isinstance(ids,list): ids=list(range(len(pads)))
         talk=set(cfg["pad_ptt"].split("+"))
@@ -170,7 +170,7 @@ class Inputs:
         for device,buttons in zip(ids,pads):
             if not buttons: blocked.discard(device)
             elif talk<=buttons and toggle<=buttons:
-                self.conflict=True
+                self.conflicts.add(device)
                 blocked.add(device)
         self.ambiguous=blocked
         modifiers = {m for m in MODIFIERS if key_state(KEYS[m]) & 0x8000}

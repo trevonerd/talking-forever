@@ -1,5 +1,7 @@
 # Talking Forever
 
+> **1.0.11-alpha.1 for WoW Forever 1.60.1** · [Get the matching alpha addon and Windows companion](https://github.com/trevonerd/talking-forever/releases/tag/v1.0.11-alpha.1). Quit the stable companion first and replace the addon folder. For testing, use the portable ZIP or the separate alpha installer. Choose your speech, translation and auto-send preferences in the alpha profile. The stable links below are for returning to 1.0.10.
+
 Dictate into **World of Warcraft: Forever** chat. Hold your talk button, speak, and release. Talking Forever puts your words in a draft you can check before sending. You can also translate the draft into another language.
 
 [Project website](https://trevonerd.github.io/talking-forever/) · [Install the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/talking-forever) · [Download the latest Windows companion](https://github.com/trevonerd/talking-forever/releases/latest)
@@ -37,7 +39,7 @@ On first launch, choose hold-to-talk or continuous listening. Press the key, mou
 | Toggle continuous listening | F8 |
 | Cancel the phrase being recorded | F7 |
 
-Right-click either microphone to choose the chat channel. Click the typing box in WIM and use your usual dictation shortcut. The focused whisper takes priority over the selected channel, including multiline WIM conversations and WIM Battle.net whispers with an identified recipient. The companion's **Edit shortcuts** menu lets you change keyboard, mouse, and controller bindings.
+In keyboard mode, right-click either microphone to choose the chat channel. Click the typing box in WIM and use your usual dictation shortcut. The focused whisper takes priority over the selected channel, including multiline WIM conversations and WIM Battle.net whispers with an identified recipient. The companion's **Edit shortcuts** menu lets you change keyboard, mouse, and controller bindings.
 
 In continuous mode, phrases build up in one draft. Turn on **Send each phrase in continuous mode** in **Settings → Speech** if you want to send each phrase separately. Automatic sending is off by default in both modes.
 

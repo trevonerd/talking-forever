@@ -1042,6 +1042,7 @@ class AddonTests(unittest.TestCase):
                GamepadMainActionBarFrame:PressActionButton(1,'LeftButton',false)
                assert(#actions==4 and actions[3]==1 and actions[4]==5)
                GamepadMainActionBarFrame:PressActionButton(2,'LeftButton',true)
+               assert(ns.gamepadStatus(nil,false) and stopListening.shown)
                local edit={}
                assert(ns.gamepadStatus(edit,true) and stopListening.shown and stopListening.point[2]==edit)
                assert(actions[5]==3)

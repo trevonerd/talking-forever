@@ -166,8 +166,10 @@ local function createLocator(badge)
     return function(px)
         local left,top=badge:GetLeft(),badge:GetTop()
         if not left or not top or px<=0 then frame:Hide(); return end
-        local x=math.floor((left-UIParent:GetLeft())/px+.5)
-        local y=math.floor((UIParent:GetTop()-top)/px+.5)
+        local parentLeft,parentTop=UIParent:GetLeft(),UIParent:GetTop()
+        if not parentLeft or not parentTop then frame:Hide(); return end
+        local x=math.floor((left-parentLeft)/px+.5)
+        local y=math.floor((parentTop-top)/px+.5)
         if x<0 or y<0 or x>65535 or y>65535 then frame:Hide(); return end
         if scale~=px then
             scale=px
@@ -378,6 +380,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
         local canOpen=TF.companionReady and bridgeAction=="TALKINGFOREVER_DRAFT" and TF.db.enabled and idleBinding
         local showMic=TF.companionReady and mic and mic:IsVisible()
         local showGamepad=TF.gamepadStatus and TF.gamepadStatus(activeChat,id and flags~=8)
+        local pickerOpen=TF.choosingDestination and TF.choosingDestination()
         if showMic and showDestination then
             local selected=pendingDest or (TF.highlightedPadDestination and TF.highlightedPadDestination())
             if emptyPadChat or (padSend and padSend.cleared and used==0 and TF.padMode()) then
@@ -386,7 +389,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
                 showDestination(route,activeChat,flags==8,selected)
             end
         end
-        if not id and not canOpen and not canConfirm and not showMic and not showGamepad and not (TF.choosingDestination and TF.choosingDestination()) then
+        if not id and not canOpen and not canConfirm and not showMic and not showGamepad and not pickerOpen then
             badge:Hide()
             TF.companionProbeSince=nil
             if mapButton then mapButton.glyph:Show() end
@@ -430,7 +433,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
                 tiles[i]:SetSize(3*px,3*px)
             end
         end
-        local showCommands=(showMic or showGamepad or (TF.choosingDestination and TF.choosingDestination())) and true or false
+        local showCommands=(showMic or showGamepad or pickerOpen) and true or false
         if showCommands~=commandsVisible then
             for i=37,54 do showTile(i,showCommands) end
             commandsVisible=showCommands
@@ -460,7 +463,7 @@ function TF.initVoiceDraft(mic, showDestination, onCompanionReady, mapButton)
             for i=55,68 do showTile(i,bounds[1]~=0) end
             drawRows(bounds,27)
         end
-        local choosing=TF.choosingDestination and TF.choosingDestination() and 1 or 0
+        local choosing=pickerOpen and 1 or 0
         if commands[8]~=choosing then
             commands[8]=choosing
             drawCommands()

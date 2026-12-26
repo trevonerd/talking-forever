@@ -26,8 +26,10 @@ GAMEPAD_STRIP_WIDTH = 120
 STRIP_INSET = 12
 LOCATOR_WIDTH = 24
 SEARCH_MARGIN = 3
-
 GRILLE_WIDTH,GRILLE_HEIGHT=42,42
+MAX_CAPTURE_PIXELS = max(WIDE*MIC_BOUNDS_HIGH,
+                         (GRILLE_WIDTH+2*SEARCH_MARGIN)*(GRILLE_HEIGHT+2*SEARCH_MARGIN))
+
 GRILLE_BYTES=4*GRILLE_WIDTH*GRILLE_HEIGHT
 
 def _bevel_samples():
@@ -304,8 +306,7 @@ def read_badge(hwnd,decoder=decode):
         def capture(x,y,width,height):
             # A stale cache after a resize must never read outside the client.
             if (min(x,y)<0 or x+width>bounds.right or y+height>bounds.bottom
-                    or width*height>max(WIDE*MIC_BOUNDS_HIGH,
-                        (GRILLE_WIDTH+2*SEARCH_MARGIN)*(GRILLE_HEIGHT+2*SEARCH_MARGIN))):
+                    or width*height>MAX_CAPTURE_PIXELS):
                 return None
             point=W.POINT(x,y)
             if not client_to_screen(hwnd,C.byref(point)): return None

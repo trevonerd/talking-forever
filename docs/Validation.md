@@ -1,4 +1,17 @@
-# Release validation · 1.0.2
+# Alpha verification · 1.0.11-alpha.1
+
+Run the full Windows suite with Inno Setup 7 on PATH. The release workflow checks all three archives or executables and their uploaded digests. The following in-game checks remain manual.
+
+- Use a private test conversation. Confirm Italian to English translation and both independent send modes. Test two phrases in succession and a draft with pre-existing text. No automatic Enter should occur on the pre-existing text.
+- Test native and WIM whispers. Switch recipients during transcription. Cancel with F7 at a pause, then verify the next message. Check the tray after covering the marker or microphone and switching apps.
+- Test TF P and TF C, overlapping SDL shortcuts, controller disconnect while held, keyboard mode during the picker, B to cancel and X to keep a whisper for this session. Confirm the recipient is absent from SavedVariables after logout.
+- Try settings, setup, shortcuts and the minimap in combat. Repeat with other UI addons enabled one at a time. Record the client build and the function named in any ADDON_ACTION_BLOCKED or ADDON_ACTION_FORBIDDEN event. Keep chat text and identities out of reports.
+- Try window movement, UI scaling and HDR. Verify that the tiny upper-left marker stays visible and that capture recovers after moving the microphone.
+- Check both installer languages and rollback to the stable version.
+
+All results below refer to earlier versions. Current defaults are F6 for hold, F7 for cancel and F8 for continuous listening.
+
+## Release validation · 1.0.2
 
 The update tests cover numeric version comparison, reuse of a verified download, rejection of invalid origins and checksums, cleanup of partial files, and a second checksum check before opening setup. The [packaged companion report](release-1.0.2-check.json) verifies the manual check in Advanced settings and that opening setup requires an explicit click.
 

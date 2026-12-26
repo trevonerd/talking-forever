@@ -54,7 +54,8 @@ def mic_image(color=None, size=32):
 class App:
     def __init__(self,root, preferences=None, model_dir=None):
         self.root=root
-        self.cfg, repaired=preferences or settings.load()
+        migrated=[]
+        self.cfg, repaired=preferences or settings.load(on_migration=migrated.append)
         self.fg, self.inputs = Foreground(),Inputs()
         self.events=queue.SimpleQueue()
         self.update=None
@@ -97,6 +98,9 @@ class App:
             pystray.MenuItem(lambda item:self.t("Exit","Esci"),lambda:self.events.put("quit")))
         self.tray=pystray.Icon("TalkingForever",mic_image(STATES["idle"][2]),"Talking Forever",menu)
         self.tray.run_detached()
+        if migrated:
+            self.flash(self.t("Older mute shortcuts now cancel a phrase. Use Mute and discard in the tray to stop.",
+                              "Il vecchio tasto silenzia ora annulla una frase. Per fermarti usa Silenzia e scarta."))
         if repaired:
             self.flash(self.t("Invalid settings. Defaults restored.","Impostazioni non valide. Ripristinati i valori iniziali."))
         self.tick()
@@ -240,7 +244,9 @@ class App:
             if self.gamepad_session: self.end_chat()
         elif action==2:
             if self.gamepad_session=="hold": self.session.release()
-        elif action in (3,4) and self.gamepad_session=="always" and self.session.stream:
+        elif action==4 and self.continuous and self.session.stream:
+            self.session.release()
+        elif action==3 and self.gamepad_session=="always" and self.session.stream:
             self.session.release()
         elif action in (1,3) and not self.session.stream:
             kind="hold" if action==1 else "always"
@@ -366,7 +372,12 @@ class App:
     def input_ready(self,draft):
         if self.same_input(draft):
             self.missing_since=None
-            if draft.flags!=8: return True
+            if draft.flags!=8:
+                if (self.review_prefix and not self.awaiting and draft.used==0 and draft.fingerprint==0
+                        and draft.revision!=self.active_draft.revision and draft.flags & 1):
+                    self.active_draft=draft
+                    self.review_prefix=False
+                return True
             self.stop_with_notice("The draft lost focus. Review it before dictating again.",
                                   "La bozza ha perso il focus. Controllala prima di dettare di nuovo.")
             return False
@@ -419,6 +430,7 @@ class App:
         now=time.monotonic()
         if self.clip.owned is not None and now>=self.clip_until:
             self.clip.clear()
+            self.clip_until=now+.25
         hints={"silence":self.t("No clear speech detected.","Nessuna voce rilevata.")}
         detail=(self.info if now<self.info_until else "") or self.session.error or self.session.progress or hints.get(self.session.notice)
         test_active=self.session.trigger=="test"
@@ -510,7 +522,7 @@ class App:
                     self.flash(self.t("Controller disconnected.","Controller disconnesso."))
                 if not self.dialog:
                     lost=self.input_owner in self.inputs.lost_ids
-                if self.inputs.conflict and self.input_owner is not None:
+                if self.input_owner in self.inputs.conflicts:
                     lost=True
             if (self.was_game and not game and self.source!="desktop") or lost:
                 self.suspend_capture()
@@ -552,6 +564,10 @@ class App:
                     self.session.release()
             self.prev=states
             self.session.update()
+            if self.session.notice=="uncertain" and self.session.until!=getattr(self,"last_uncertain",None):
+                self.last_uncertain=self.session.until
+                self.flash(self.t("Some words were unclear. Check the message.",
+                                  "Alcune parole non erano chiare. Controlla il messaggio."))
             if self.game_hwnd and (self.session.error or self.session.notice=="backlog"):
                 reason=self.session.error or self.t("Speech processing fell behind.","L’elaborazione vocale è rimasta indietro.")
                 self.end_chat()
@@ -773,7 +789,10 @@ def main():
         from options import ControlSetup
         root.deiconify()
         app.dialog=ControlSetup(app)
-    settings.configure_logging(app.cfg["debug"])
+    try:
+        settings.configure_logging(app.cfg["debug"])
+    except OSError:
+        app.flash(app.t("Could not start the timing log.","Impossibile avviare il registro dei tempi."))
     root.after(0,app.check_updates)
     root.mainloop()
 

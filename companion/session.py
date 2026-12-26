@@ -189,6 +189,8 @@ class Session:
                 start = self.clock()
                 options = {"preview":preview} if testing else {}
                 txt = "" if cancelled() else self.engine.recognize(pcm,cfg,cancelled,**options)
+                if txt and getattr(self.engine,"uncertain",False) is True:
+                    self.events.put(("uncertain",epoch,job))
                 if cfg["debug"]:
                     logging.getLogger("TalkingForever.timings").info("Inference %.3f seconds", self.clock()-start)
                 self.events.put(("test_result" if testing else "result",epoch,(job,txt)))
@@ -206,7 +208,9 @@ class Session:
         new = False
         while not self.events.empty():
             what,tag,data = self.events.get()
-            if what=="test_preview":
+            if what=="uncertain":
+                if tag==self.epoch and data in self.jobs: self.tell("uncertain")
+            elif what=="test_preview":
                 job,language,text = data
                 if tag==self.epoch and job in self.jobs:
                     self.test_preview=(language,text,None,job)

@@ -189,13 +189,13 @@ local function migrateGamepadMacro(spec)
     end
 end
 local function trackHeldButton(index)
-    if not (C_GamePad and C_GamePad.ButtonBindingToIndex and C_GamePad.GetDeviceMappedState) then return end
+    if not (C_GamePad and C_GamePad.ButtonBindingToIndex and C_GamePad.GetDeviceMappedState and C_GamePad.GetActiveDeviceID and GetBindingKey) then return end
     local key=GetBindingKey("GAMEPADACTIONBUTTON"..index,1)
     local buttonIndex=key and C_GamePad.ButtonBindingToIndex(key)
     if not buttonIndex then return end
     local device=C_GamePad.GetActiveDeviceID()
-    local state=C_GamePad.GetDeviceMappedState(device)
-    if state and state.buttons[buttonIndex]==true then return device,buttonIndex end
+    local state=device and C_GamePad.GetDeviceMappedState(device)
+    if state and state.buttons and state.buttons[buttonIndex]==true then return device,buttonIndex end
 end
 local function hookGamepadBar()
     local bar=GamepadMainActionBarFrame
@@ -726,8 +726,12 @@ local function setup()
     minimap:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_LEFT")
         GameTooltip:AddLine("Talking Forever")
-        GameTooltip:AddLine(t("Left-click to open settings.","Clic sinistro per aprire le impostazioni."))
-        GameTooltip:AddLine(t("Right-click to choose the automatic chat destination.","Clic destro per scegliere la destinazione automatica."))
+        if gamepadMode() then
+            GameTooltip:AddLine(t("Choose a destination in the addon settings.","Scegli una destinazione nelle impostazioni dell’addon."))
+        else
+            GameTooltip:AddLine(t("Left-click to open settings.","Clic sinistro per aprire le impostazioni."))
+            GameTooltip:AddLine(t("Right-click to choose the automatic chat destination.","Clic destro per scegliere la destinazione automatica."))
+        end
         GameTooltip:AddLine(t("Drag around the minimap rim.","Trascina lungo il bordo della minimappa."))
         GameTooltip:Show()
     end)
@@ -761,11 +765,16 @@ local function setup()
                 resetGamepad()
             end
         end
-        local show=active and gamepadListening and readyDraft and box
-        if show and box~=stopAnchor then
+        local show=active and gamepadListening and not TF.choosingDestination()
+        local anchor=readyDraft and box or (mic:IsShown() and mic or UIParent)
+        if show and anchor~=stopAnchor then
             stop:ClearAllPoints()
-            stop:SetPoint("BOTTOMRIGHT",box,"TOPRIGHT",0,3)
-            stopAnchor=box
+            if anchor==UIParent then
+                stop:SetPoint("BOTTOM",UIParent,"BOTTOM",0,120)
+            else
+                stop:SetPoint("BOTTOMRIGHT",anchor,"TOPRIGHT",0,anchor==mic and 22 or 3)
+            end
+            stopAnchor=anchor
         end
         stop:SetShown(show and true or false)
         return active

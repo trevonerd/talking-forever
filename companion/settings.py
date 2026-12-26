@@ -43,7 +43,7 @@ def configure_logging(enabled):
         HOME.mkdir(exist_ok=True,parents=True)
         logger.addHandler(logging.FileHandler(HOME/"timings.log",encoding="utf8"))
 
-def load():
+def load(*, on_migration=None):
     try:
         data=json.loads((HOME/"settings.json").read_text(encoding="utf8"))
         legacy_defaults=dict(DEFAULT,key_ptt="Mouse4",key_always="Ctrl+Space",key_cancel="Ctrl+Shift+M")
@@ -51,6 +51,7 @@ def load():
         for prefix in ("key_","pad_"):
             if prefix+"cancel" not in data and prefix+"mute" in data:
                 cfg[prefix+"cancel"]=data[prefix+"mute"]
+                if on_migration: on_migration(prefix)
         return validate(cfg), False
     except FileNotFoundError:
         return DEFAULT.copy(), False

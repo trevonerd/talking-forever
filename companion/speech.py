@@ -219,6 +219,7 @@ class Engine:
             self.mt_pair = pair
 
     def recognize(self, pcm, cfg, cancelled, *, preview=None):
+        self.uncertain=False
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         # Give the decoder acoustic context after a word that ends at key-up.
         audio = np.pad(audio, (0, max(3200, 16000 - len(audio))))
@@ -250,6 +251,8 @@ class Engine:
                   not re.fullmatch(r"\s*[\[(].*?[\])]\s*", s.text)]
         if cancelled() or not any(s.probability >= .30 for s in spoken):
             return ""
+        # Flag mixed confidence without dropping possible names or negations.
+        if any(s.probability<.30 for s in spoken): self.uncertain=True
         return " ".join(s.text.strip() for s in spoken)
 
     def translate(self, text, language=None, target_language=None):

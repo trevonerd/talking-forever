@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.11-alpha.1
+
+- Keep local translation, single-recording auto-send, continuous auto-send, manual drafts, controller actions and WIM integration.
+- Locate the moving microphone using a small fixed position marker. Recovery no longer captures or searches the whole game window. Start pasting as soon as the requested draft is confirmed.
+- Keep existing typed text under manual control. Stop if a new chat unexpectedly takes focus, the window changes or the closed-chat signal disappears for a sustained interval. Require a matching send attempt before repeating a closed chat.
+- Handle cancellation at a pause boundary, overlapping controller actions, controller disconnection, destination picker dismissal and incomplete pastes. Keep saved controller whisper targets in memory only.
+- Improve settings validation, audio device labels, timing logs, update handling and the installer folder check. Use a separate Windows alpha installation and settings profile.
+
 ## 1.0.10
 
 - Windows Setup now checks whether your account can write to the selected folder. If Windows denies access (error 5), you can choose another folder on the same drive before installation starts.
