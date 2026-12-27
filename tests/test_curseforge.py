@@ -148,3 +148,19 @@ class Routing(unittest.TestCase):
             else:
                 cf.run(tag, publish, token)
         submit.assert_not_called()
+
+    @patch.object(cf, "publish_once")
+    @patch.object(cf, "curseforge")
+    @patch.object(cf, "github")
+    def test_submit_matching_release(self, github, api, submit):
+        for tag in [TAG, "v1.0.11-beta.1", "v1.0.11"]:
+            data = archive(tag)
+            info = release(tag)
+            info["assets"][0]["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+            github.side_effect = [info, dict(sha=SHA), data, f"## {tag[1:]}\nChanges".encode(),
+                                  dict(tag_name=tag)]
+            api.return_value = [dict(gameVersionTypeID=88568, name="1.60.1", id=42)]
+            cf.run(tag, True, "dummy")
+            submit.assert_called_once_with(tag, SHA, "dummy", cf.notes(tag, f"## {tag[1:]}\nChanges"),
+                                           data, 42)
+            submit.reset_mock()
