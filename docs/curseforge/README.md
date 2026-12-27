@@ -1,5 +1,7 @@
 # Talking Forever 1.0.10 · CurseForge submission
 
+See [GitHub Actions publishing](automation.md) for all releases after 1.0.10. The following instructions describe the historical manual submission.
+
 Use `TalkingForever-1.0.10-addon.zip` for the CurseForge file. It works with the 1.0.10 Windows companion. Setup offers the default 60 MB speech model as a download. Users of the portable ZIP get it when they first launch the companion. Both Windows packages include the runtime and third-party notices. The companion checks for newer setups at launch. [Companion downloads](https://github.com/trevonerd/talking-forever/releases)
 
 | Field | Value |

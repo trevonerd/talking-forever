@@ -1,0 +1,59 @@
+name: Publish addon to CurseForge
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub tag, e.g. v1.0.11-alpha.1
+        type: string
+        required: true
+      dry_run:
+        description: Validate without uploading
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      dry_run:
+        type: boolean
+        default: true
+    secrets:
+      CURSEFORGE_TOKEN:
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/curseforge.yml
+      - tools/curseforge.py
+      - tests/test_curseforge.py
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: curseforge-${{ github.event.release.tag_name || inputs.tag || 'checks' }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'trevonerd/talking-forever' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Test release routing and upload safeguards
+        run: python3 -m unittest discover -s tests -p test_curseforge.py -v
+      - name: Verify the addon and submit only on publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || (github.event_name == 'push' && 'v1.0.11-alpha.1') }}
+          PUBLISH: ${{ (github.event_name == 'release' && github.event.action == 'published' && !inputs.tag) || (inputs.tag && inputs.dry_run == false) }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: python3 tools/curseforge.py
