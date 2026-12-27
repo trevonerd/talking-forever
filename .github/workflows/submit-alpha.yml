@@ -1,0 +1,16 @@
+name: Submit Talking Forever v1.0.11-alpha.1 to CurseForge
+on:
+  push:
+    branches: ['codex/curseforge-1.0.11-alpha-1']
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  alpha:
+    if: github.event.created && github.repository == 'trevonerd/talking-forever'
+    uses: trevonerd/talking-forever/.github/workflows/curseforge.yml@da3a4b9b5ee04313c08dc97e03a46421cdf2d150
+    with:
+      tag: v1.0.11-alpha.1
+      dry_run: false
+    secrets:
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
